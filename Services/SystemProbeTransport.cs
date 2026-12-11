@@ -76,41 +76,31 @@ public sealed class SystemProbeTransport : IProbeTransport
             return ProbeMeasurement.Failed("Enter a valid http or https URL.");
 
         var totalStartedAt = Stopwatch.GetTimestamp();
-        var dns = 0.0;
-        var connect = 0.0;
-        var tls = 0.0;
-        var firstByte = 0.0;
+        double? dns = null;
+        double? connect = null;
+        double? tls = null;
+        double? firstByte = null;
         var redirects = 0;
         var useGet = false;
 
         while (true)
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(timeoutMilliseconds);
-
             try
             {
-                var dnsStartedAt = Stopwatch.GetTimestamp();
-                IPAddress[] addresses;
-
-                if (IPAddress.TryParse(uri.DnsSafeHost, out var literal))
-                {
-                    addresses = new[] { literal };
-                }
-                else
-                {
-                    addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, timeout.Token).ConfigureAwait(false);
-                }
-
-                dns += Stopwatch.GetElapsedTime(dnsStartedAt).TotalMilliseconds;
+                var (addresses, dnsElapsed) = await MeasureAsync(
+                    token => ResolveAsync(uri.DnsSafeHost, token),
+                    cancellationToken,
+                    timeoutMilliseconds).ConfigureAwait(false);
+                dns = (dns ?? 0) + dnsElapsed;
 
                 if (addresses.Length == 0)
                     return ProbeMeasurement.Failed("The host name did not resolve to an address.");
 
-                var connectStartedAt = Stopwatch.GetTimestamp();
                 using var client = new TcpClient(addresses[0].AddressFamily);
-                await client.ConnectAsync(addresses[0], uri.Port, timeout.Token).ConfigureAwait(false);
-                connect += Stopwatch.GetElapsedTime(connectStartedAt).TotalMilliseconds;
+                connect = (connect ?? 0) + await MeasureAsync(
+                    async token => await client.ConnectAsync(addresses[0], uri.Port, token).ConfigureAwait(false),
+                    cancellationToken,
+                    timeoutMilliseconds).ConfigureAwait(false);
 
                 using var network = client.GetStream();
                 Stream stream = network;
@@ -118,29 +108,29 @@ public sealed class SystemProbeTransport : IProbeTransport
                 if (uri.Scheme == Uri.UriSchemeHttps)
                 {
                     var ssl = new SslStream(network, leaveInnerStreamOpen: false);
-                    var tlsStartedAt = Stopwatch.GetTimestamp();
+                    tls = (tls ?? 0) + await MeasureAsync(
+                        token => ssl.AuthenticateAsClientAsync(
+                            new SslClientAuthenticationOptions
+                            {
+                                TargetHost = uri.IdnHost,
+                                CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck
+                            },
+                            token),
+                        cancellationToken,
+                        timeoutMilliseconds).ConfigureAwait(false);
 
-                    await ssl.AuthenticateAsClientAsync(
-                        new SslClientAuthenticationOptions
-                        {
-                            TargetHost = uri.IdnHost,
-                            CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck
-                        },
-                        timeout.Token).ConfigureAwait(false);
-
-                    tls += Stopwatch.GetElapsedTime(tlsStartedAt).TotalMilliseconds;
                     stream = ssl;
                 }
 
-                var requestStartedAt = Stopwatch.GetTimestamp();
-                var response = await SendRequestAsync(stream, uri, useGet ? "GET" : "HEAD", timeout.Token).ConfigureAwait(false);
-                firstByte += Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
+                var (response, firstByteElapsed) = await MeasureAsync(
+                    token => SendRequestAsync(stream, uri, useGet ? "GET" : "HEAD", token),
+                    cancellationToken,
+                    timeoutMilliseconds).ConfigureAwait(false);
+                firstByte = (firstByte ?? 0) + firstByteElapsed;
 
                 if (!useGet && response.StatusCode is 405 or 501)
                 {
                     useGet = true;
-                    if (redirects > MaximumRedirects)
-                        return ProbeMeasurement.Failed("The server refused HEAD and the redirect limit was reached.");
                     continue;
                 }
 
@@ -189,7 +179,14 @@ public sealed class SystemProbeTransport : IProbeTransport
             }
             catch (OperationCanceledException)
             {
-                return ProbeMeasurement.Failed($"The HTTPS request timed out after {timeoutMilliseconds} ms.");
+                return new ProbeMeasurement(
+                    false,
+                    TotalMilliseconds: Stopwatch.GetElapsedTime(totalStartedAt).TotalMilliseconds,
+                    DnsMilliseconds: dns,
+                    ConnectMilliseconds: connect,
+                    TlsMilliseconds: tls,
+                    FirstByteMilliseconds: firstByte,
+                    Error: $"The HTTPS request timed out after {timeoutMilliseconds} ms.");
             }
             catch (Exception exception)
             {
@@ -372,6 +369,41 @@ public sealed class SystemProbeTransport : IProbeTransport
 
         return new HttpResponse(status, location);
     }
+
+    private static async Task<(T Result, double ElapsedMilliseconds)> MeasureAsync<T>(
+        Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken,
+        int timeoutMilliseconds)
+    {
+        T result = default!;
+        var elapsed = await MeasureAsync(
+            async token =>
+            {
+                result = await action(token).ConfigureAwait(false);
+            },
+            cancellationToken,
+            timeoutMilliseconds).ConfigureAwait(false);
+
+        return (result, elapsed);
+    }
+
+    private static async Task<double> MeasureAsync(
+        Func<CancellationToken, Task> action,
+        CancellationToken cancellationToken,
+        int timeoutMilliseconds)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(timeoutMilliseconds);
+
+        var startedAt = Stopwatch.GetTimestamp();
+        await action(timeout.Token).ConfigureAwait(false);
+        return Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+    }
+
+    private static async Task<IPAddress[]> ResolveAsync(string host, CancellationToken cancellationToken)
+        => IPAddress.TryParse(host, out var literal)
+            ? new[] { literal }
+            : await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
 
     private static string DescribeSocketException(SocketException exception) => exception.SocketErrorCode switch
     {
