@@ -30,13 +30,17 @@ Notes:
 
 The legend under the map names the colours for the current probe:
 
-- Bright green: fast. Green fades to dark as the value rises to the timeout.
+- Bright green: fast. Green fades to dark green as the value rises to the timeout.
 - Red: failed sample.
 - Cadet blue: destination network unreachable (ping only).
 - Magenta: destination host unreachable (ping only).
-- Black: empty cell or no status.
+- Black: empty cell.
 
-For jitter, green means the gap was close to the chosen interval.
+For jitter, green means the gap was close to the chosen interval. The first
+packet has no gap yet and is shown as on time.
+
+For HTTPS coloured by total time, the scale is four times the timeout, because
+the timeout applies to each of DNS, TCP connect, TLS and the first byte.
 
 ## Views
 
