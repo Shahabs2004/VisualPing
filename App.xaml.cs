@@ -20,8 +20,9 @@ public partial class App : Application
             Args = startupArguments.Args
         });
 
-        builder.Services.AddSingleton<IPingHistory>(_ => new PingHistory(50_000));
-        builder.Services.AddSingleton<IPingMonitorService, PingMonitorService>();
+        builder.Services.AddSingleton<IProbeHistory>(_ => new ProbeHistory(50_000));
+        builder.Services.AddSingleton<IProbeTransport, SystemProbeTransport>();
+        builder.Services.AddSingleton<IProbeMonitorService, ProbeMonitorService>();
         builder.Services.AddSingleton<ISettingsService, WpfSettingsService>();
         builder.Services.AddSingleton<IApplicationService, WpfApplicationService>();
         builder.Services.AddSingleton<IUiDispatcher, WpfUiDispatcher>();

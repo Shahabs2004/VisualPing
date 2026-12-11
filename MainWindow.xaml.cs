@@ -18,9 +18,9 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-        pingGraph.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
-        pingGraph.MouseMove += PingGraph_MouseMove;
-        pingGraph.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
+        heatmap.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
+        heatmap.MouseMove += PingGraph_MouseMove;
+        heatmap.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
         UpdateLayout(Width);
     }
 
@@ -40,8 +40,8 @@ public partial class MainWindow : Window
             return;
 
         _isDragCandidate = false;
-        if (pingGraph.IsMouseCaptured)
-            pingGraph.ReleaseMouseCapture();
+        if (heatmap.IsMouseCaptured)
+            heatmap.ReleaseMouseCapture();
 
         UpdateLayout(Width);
     }
@@ -60,7 +60,7 @@ public partial class MainWindow : Window
 
         _dragStart = eventArguments.GetPosition(this);
         _isDragCandidate = true;
-        pingGraph.CaptureMouse();
+        heatmap.CaptureMouse();
     }
 
     private void PingGraph_MouseMove(object sender, MouseEventArgs eventArguments)
@@ -74,15 +74,15 @@ public partial class MainWindow : Window
             return;
 
         _isDragCandidate = false;
-        pingGraph.ReleaseMouseCapture();
+        heatmap.ReleaseMouseCapture();
         DragMove();
     }
 
     private void PingGraph_MouseLeftButtonUp(object sender, MouseButtonEventArgs eventArguments)
     {
         _isDragCandidate = false;
-        if (pingGraph.IsMouseCaptured)
-            pingGraph.ReleaseMouseCapture();
+        if (heatmap.IsMouseCaptured)
+            heatmap.ReleaseMouseCapture();
     }
 
     private void UpdateLayout(double width)
@@ -129,7 +129,7 @@ public partial class MainWindow : Window
 
         historyOverlay.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
         historySummaryText.Visibility = !isPureDisplay && width < 700 ? Visibility.Collapsed : Visibility.Visible;
-        pingGraph.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
+        heatmap.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
     protected override void OnClosed(EventArgs eventArguments)

@@ -1,25 +1,32 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Collections.ObjectModel;
 using System.Net.NetworkInformation;
+using System.Windows.Media;
 using Microsoft.Extensions.Logging;
+using VisualPing.Controls;
 using VisualPing.Models;
 using VisualPing.Services;
 
 namespace VisualPing.ViewModels;
 
+public sealed record LegendItem(string Label, Brush Swatch);
+
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     public static IReadOnlyList<int> Intervals { get; } = new[] { 200, 500, 1000, 2000, 5000, 10000 };
     public static IReadOnlyList<int> Timeouts { get; } = new[] { 100, 200, 500, 1000, 2000 };
+    public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
+    public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
 
-    private readonly IPingMonitorService _pingMonitor;
+    private readonly IProbeMonitorService _probeMonitor;
     private readonly ISettingsService _settingsService;
     private readonly IApplicationService _applicationService;
     private readonly IUiDispatcher _dispatcher;
     private readonly ILogger<MainWindowViewModel> _logger;
     private bool _disposed;
 
-    [ObservableProperty] private string _address = "10.7.1.1";
+    [ObservableProperty] private string _address = "127.0.0.1";
     [ObservableProperty] private int _intervalMilliseconds = 1000;
     [ObservableProperty] private int _timeoutMilliseconds = 1000;
     [ObservableProperty] private bool _autoStart;
@@ -29,87 +36,170 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _historyCapacity = 50000;
     [ObservableProperty] private string _historyCapacityText = "50000";
     [ObservableProperty] private bool _isRunning;
-    [ObservableProperty] private string _pingButtonText = "Start Ping";
-    [ObservableProperty] private string _currentPing = "-- ms";
-    [ObservableProperty] private string _averagePing = "-- ms";
+    [ObservableProperty] private string _probeButtonText = "Start";
+    [ObservableProperty] private string _currentValue = "-- ms";
+    [ObservableProperty] private string _averageValue = "-- ms";
     [ObservableProperty] private string _packetLoss = "0%";
     [ObservableProperty] private string _duration = "00:00";
-    [ObservableProperty] private string _pingCount = "--";
+    [ObservableProperty] private string _sampleCount = "--";
     [ObservableProperty] private string _historySummary = string.Empty;
     [ObservableProperty] private long _historyVersion;
     [ObservableProperty] private string _statusMessage = "Ready";
     [ObservableProperty] private bool _hasStatusError;
+    [ObservableProperty] private string _connectTime = "-- ms";
+    [ObservableProperty] private string _dnsTime = "-- ms";
+    [ObservableProperty] private string _tlsTime = "-- ms";
+    [ObservableProperty] private string _firstByteTime = "-- ms";
+    [ObservableProperty] private string _addressCountText = "--";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPingProbe))]
+    [NotifyPropertyChangedFor(nameof(IsTcpProbe))]
+    [NotifyPropertyChangedFor(nameof(IsHttpsProbe))]
+    [NotifyPropertyChangedFor(nameof(IsDnsProbe))]
+    [NotifyPropertyChangedFor(nameof(IsJitterProbe))]
+    [NotifyPropertyChangedFor(nameof(CurrentLabel))]
+    [NotifyPropertyChangedFor(nameof(AverageLabel))]
+    [NotifyPropertyChangedFor(nameof(CountLabel))]
+    private ProbeKind _selectedProbe = ProbeKind.Ping;
+
+    [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
+    [ObservableProperty] private string _tcpHost = "127.0.0.1";
+    [ObservableProperty] private int _tcpPort = 80;
+    [ObservableProperty] private string _httpsUrl = "https://example.com/";
+    [ObservableProperty] private string _dnsHost = "example.com";
+    [ObservableProperty] private string _dnsServer = string.Empty;
+    [ObservableProperty] private string _jitterHost = "127.0.0.1";
+    [ObservableProperty] private int _jitterPort = 5060;
 
     public MainWindowViewModel(
-        IPingMonitorService pingMonitor,
+        IProbeMonitorService probeMonitor,
         ISettingsService settingsService,
         IApplicationService applicationService,
         IUiDispatcher dispatcher,
         ILogger<MainWindowViewModel> logger)
     {
-        _pingMonitor = pingMonitor ?? throw new ArgumentNullException(nameof(pingMonitor));
+        _probeMonitor = probeMonitor ?? throw new ArgumentNullException(nameof(probeMonitor));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _applicationService = applicationService ?? throw new ArgumentNullException(nameof(applicationService));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-        _pingMonitor.SampleReceived += OnSampleReceived;
-        _pingMonitor.StateChanged += OnStateChanged;
+        _probeMonitor.SampleReceived += OnSampleReceived;
+        _probeMonitor.StateChanged += OnStateChanged;
+        UpdateLegend();
         UpdateStatistics();
     }
 
-    public IPingHistory History => _pingMonitor.History;
+    public IProbeHistory History => _probeMonitor.History;
 
-    public Task InitializeAsync() => AutoStart ? TogglePingAsync() : Task.CompletedTask;
+    public ObservableCollection<LegendItem> LegendItems { get; } = new();
+
+    public bool IsPingProbe => SelectedProbe == ProbeKind.Ping;
+    public bool IsTcpProbe => SelectedProbe == ProbeKind.Tcp;
+    public bool IsHttpsProbe => SelectedProbe == ProbeKind.Https;
+    public bool IsDnsProbe => SelectedProbe == ProbeKind.Dns;
+    public bool IsJitterProbe => SelectedProbe == ProbeKind.Jitter;
+
+    public string CurrentLabel => SelectedProbe switch
+    {
+        ProbeKind.Ping => "Current Ping",
+        ProbeKind.Tcp => "Connect Time",
+        ProbeKind.Https => "Total Time",
+        ProbeKind.Dns => "Query Time",
+        ProbeKind.Jitter => "Gap",
+        _ => "Current"
+    };
+
+    public string AverageLabel => SelectedProbe switch
+    {
+        ProbeKind.Ping => "Average Ping",
+        ProbeKind.Jitter => "Average Gap",
+        _ => "Average Time"
+    };
+
+    public string CountLabel => SelectedProbe == ProbeKind.Ping ? "Ping Count" : "Samples";
+
+    public Task InitializeAsync() => AutoStart ? ToggleProbeAsync() : Task.CompletedTask;
 
     partial void OnIntervalMillisecondsChanged(int value)
     {
-        if (value > 0 && _timeoutMilliseconds > 0)
-            _pingMonitor.UpdateTiming(_timeoutMilliseconds, value);
+        if (value > 0 && TimeoutMilliseconds > 0)
+            _probeMonitor.UpdateTiming(TimeoutMilliseconds, value);
+
+        HistoryVersion++;
+        UpdateLegend();
     }
 
     partial void OnTimeoutMillisecondsChanged(int value)
     {
-        if (value > 0 && _intervalMilliseconds > 0)
-            _pingMonitor.UpdateTiming(value, _intervalMilliseconds);
+        if (value > 0 && IntervalMilliseconds > 0)
+            _probeMonitor.UpdateTiming(value, IntervalMilliseconds);
+    }
+
+    partial void OnSelectedProbeChanged(ProbeKind value)
+    {
+        UpdateLegend();
+        UpdateExtraStatistics();
+        UpdateStatistics();
+
+        if (_probeMonitor.IsRunning)
+        {
+            _ = StopForProbeChangeAsync();
+        }
+        else
+        {
+            _probeMonitor.History.Clear();
+            CurrentValue = "-- ms";
+            HistoryVersion++;
+            UpdateStatistics();
+        }
+    }
+
+    partial void OnSelectedHttpsMetricChanged(HttpsColorMetric value)
+    {
+        HistoryVersion++;
+        UpdateLegend();
     }
 
     [RelayCommand]
     private void TogglePureDisplay() => IsPureDisplay = !IsPureDisplay;
 
     [RelayCommand]
-    private async Task TogglePingAsync()
+    private async Task ToggleProbeAsync()
     {
-        if (string.IsNullOrWhiteSpace(Address))
+        if (_probeMonitor.IsRunning)
         {
-            StatusMessage = "Enter a host name or IP address.";
+            await StopAsync();
+            return;
+        }
+
+        var request = BuildRequest();
+
+        if (!ProbeRequest.TryValidate(request, out var error))
+        {
+            StatusMessage = error;
             HasStatusError = true;
             return;
         }
 
         if (!Intervals.Contains(IntervalMilliseconds) || !Timeouts.Contains(TimeoutMilliseconds))
         {
-            StatusMessage = "Select a valid ping interval and timeout.";
+            StatusMessage = "Select a valid interval and timeout.";
             HasStatusError = true;
             return;
         }
 
         try
         {
-            if (_pingMonitor.IsRunning)
-            {
-                await _pingMonitor.StopAsync();
-                return;
-            }
-
-            await _pingMonitor.StartAsync(Address, TimeoutMilliseconds, IntervalMilliseconds);
-            StatusMessage = $"Monitoring {Address.Trim()}";
+            await _probeMonitor.StartAsync(request);
+            StatusMessage = $"Probing {request.Describe()}";
             HasStatusError = false;
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Unable to change ping monitoring state.");
-            StatusMessage = "Ping monitoring could not be started or stopped.";
+            _logger.LogError(exception, "Unable to change probe monitoring state.");
+            StatusMessage = "Probe monitoring could not be started or stopped.";
             HasStatusError = true;
         }
     }
@@ -132,10 +222,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ClearHistory()
     {
-        _pingMonitor.History.Clear();
+        _probeMonitor.History.Clear();
         HistoryVersion++;
-        CurrentPing = "-- ms";
-        StatusMessage = "History cleared. Ping data is kept in memory only.";
+        CurrentValue = "-- ms";
+        ConnectTime = "-- ms";
+        DnsTime = "-- ms";
+        TlsTime = "-- ms";
+        FirstByteTime = "-- ms";
+        AddressCountText = "--";
+        StatusMessage = "History cleared. Probe data is kept in memory only.";
         HasStatusError = false;
         UpdateStatistics();
     }
@@ -151,7 +246,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             HistoryCapacity = HistoryCapacity,
             AutoStart = AutoStart,
             ShowGrid = ShowGrid,
-            AlwaysOnTop = AlwaysOnTop
+            AlwaysOnTop = AlwaysOnTop,
+            LastProbe = SelectedProbe,
+            HttpsColorMetric = SelectedHttpsMetric,
+            TcpHost = TcpHost,
+            TcpPort = TcpPort,
+            HttpsUrl = HttpsUrl,
+            DnsHost = DnsHost,
+            DnsServer = DnsServer,
+            JitterHost = JitterHost,
+            JitterPort = JitterPort
         };
 
         try
@@ -180,13 +284,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (settings is null)
                 return;
 
-            Address = string.IsNullOrWhiteSpace(settings.Address) ? "10.7.1.1" : settings.Address.Trim();
+            if (_probeMonitor.IsRunning)
+                await _probeMonitor.StopAsync();
+
+            Address = string.IsNullOrWhiteSpace(settings.Address) ? "127.0.0.1" : settings.Address.Trim();
             IntervalMilliseconds = Intervals.Contains(settings.IntervalMilliseconds) ? settings.IntervalMilliseconds : 1000;
             TimeoutMilliseconds = Timeouts.Contains(settings.TimeoutMilliseconds) ? settings.TimeoutMilliseconds : 1000;
             ResizeHistory(settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : HistoryCapacity);
             AutoStart = settings.AutoStart;
             ShowGrid = settings.ShowGrid;
             AlwaysOnTop = settings.AlwaysOnTop;
+            SelectedHttpsMetric = settings.HttpsColorMetric;
+            TcpHost = settings.TcpHost;
+            TcpPort = settings.TcpPort is >= 1 and <= 65535 ? settings.TcpPort : 80;
+            HttpsUrl = string.IsNullOrWhiteSpace(settings.HttpsUrl) ? "https://example.com/" : settings.HttpsUrl;
+            DnsHost = string.IsNullOrWhiteSpace(settings.DnsHost) ? "example.com" : settings.DnsHost;
+            DnsServer = settings.DnsServer ?? string.Empty;
+            JitterHost = string.IsNullOrWhiteSpace(settings.JitterHost) ? "127.0.0.1" : settings.JitterHost;
+            JitterPort = settings.JitterPort is >= 1 and <= 65535 ? settings.JitterPort : 5060;
+            SelectedProbe = Enum.IsDefined(settings.LastProbe) ? settings.LastProbe : ProbeKind.Ping;
             StatusMessage = "Settings loaded.";
             HasStatusError = false;
         }
@@ -201,7 +317,51 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Exit() => _applicationService.Shutdown();
 
-    private void OnSampleReceived(object? sender, PingSample sample)
+    private ProbeRequest BuildRequest() => new()
+    {
+        Kind = SelectedProbe,
+        Host = SelectedProbe switch
+        {
+            ProbeKind.Ping => Address,
+            ProbeKind.Tcp => TcpHost,
+            ProbeKind.Dns => DnsHost,
+            ProbeKind.Jitter => JitterHost,
+            _ => Address
+        },
+        Port = SelectedProbe == ProbeKind.Tcp ? TcpPort : JitterPort,
+        Url = HttpsUrl,
+        DnsServer = string.IsNullOrWhiteSpace(DnsServer) ? null : DnsServer,
+        TimeoutMilliseconds = TimeoutMilliseconds,
+        IntervalMilliseconds = IntervalMilliseconds
+    };
+
+    private async Task StopAsync()
+    {
+        try
+        {
+            await _probeMonitor.StopAsync();
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to stop probe monitoring.");
+        }
+    }
+
+    private async Task StopForProbeChangeAsync()
+    {
+        await StopAsync();
+        _probeMonitor.History.Clear();
+        HistoryVersion++;
+        CurrentValue = "-- ms";
+        ConnectTime = "-- ms";
+        DnsTime = "-- ms";
+        TlsTime = "-- ms";
+        FirstByteTime = "-- ms";
+        AddressCountText = "--";
+        UpdateStatistics();
+    }
+
+    private void OnSampleReceived(object? sender, ProbeSample sample)
     {
         _dispatcher.Invoke(() =>
         {
@@ -209,9 +369,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
 
             HistoryVersion++;
-            CurrentPing = FormatCurrentPing(sample);
+            CurrentValue = FormatCurrentValue(sample);
             HasStatusError = !sample.IsSuccess;
-            StatusMessage = sample.IsSuccess ? $"Monitoring {Address.Trim()}" : CurrentPing;
+            StatusMessage = sample.IsSuccess
+                ? $"Probing {_probeMonitor.CurrentKind} {DescribeCurrentTarget()}".TrimEnd()
+                : $"{CurrentValue} {sample.Error}".Trim();
+            UpdateExtraStatistics();
             UpdateStatistics();
         });
     }
@@ -223,17 +386,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_disposed)
                 return;
 
-            IsRunning = _pingMonitor.IsRunning;
-            PingButtonText = IsRunning ? "Stop Ping" : "Start Ping";
+            IsRunning = _probeMonitor.IsRunning;
+            ProbeButtonText = IsRunning ? "Stop" : "Start";
 
             if (!HasStatusError)
-                StatusMessage = IsRunning ? $"Monitoring {Address.Trim()}" : "Ready";
+                StatusMessage = IsRunning ? $"Probing {DescribeCurrentTarget()}" : "Ready";
         });
     }
 
+    private string DescribeCurrentTarget() => SelectedProbe switch
+    {
+        ProbeKind.Ping => Address.Trim(),
+        ProbeKind.Tcp => $"{TcpHost.Trim()}:{TcpPort}",
+        ProbeKind.Https => HttpsUrl.Trim(),
+        ProbeKind.Dns => string.IsNullOrWhiteSpace(DnsServer) ? DnsHost.Trim() : $"{DnsHost.Trim()} via {DnsServer.Trim()}",
+        ProbeKind.Jitter => $"{JitterHost.Trim()}:{JitterPort}",
+        _ => Address.Trim()
+    };
+
     private void ResizeHistory(int capacity)
     {
-        _pingMonitor.History.Resize(capacity);
+        _probeMonitor.History.Resize(capacity);
         HistoryCapacity = capacity;
         HistoryCapacityText = capacity.ToString();
         HistoryVersion++;
@@ -242,9 +415,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void UpdateStatistics()
     {
-        var statistics = _pingMonitor.History.GetStatistics();
-        PingCount = statistics.SuccessfulCount > 0 ? statistics.SuccessfulCount.ToString("N0") : "--";
-        AveragePing = statistics.SuccessfulCount > 0 ? $"{statistics.AverageLatency:F1} ms" : "-- ms";
+        var statistics = _probeMonitor.History.GetStatistics();
+        SampleCount = statistics.Count > 0 ? statistics.Count.ToString("N0") : "--";
+        AverageValue = statistics.Count > 0 ? $"{statistics.AverageLatency:F1} ms" : "-- ms";
         PacketLoss = $"{statistics.PacketLossPercent:F1}%";
         Duration = statistics.Duration.TotalHours >= 1
             ? statistics.Duration.ToString(@"hh\:mm\:ss")
@@ -252,15 +425,49 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         HistorySummary = $"{statistics.Count:N0} / {statistics.Capacity:N0} samples in memory";
     }
 
-    private static string FormatCurrentPing(PingSample sample)
+    private void UpdateExtraStatistics()
+    {
+        var latest = _probeMonitor.History.GetLatest(1);
+        var sample = latest.Length > 0 ? latest[0] : null;
+
+        ConnectTime = FormatMilliseconds(sample?.ConnectMilliseconds);
+        DnsTime = FormatMilliseconds(sample?.DnsMilliseconds);
+        TlsTime = FormatMilliseconds(sample?.TlsMilliseconds);
+        FirstByteTime = FormatMilliseconds(sample?.FirstByteMilliseconds);
+        AddressCountText = sample?.AddressCount is int count ? count.ToString("N0") : "--";
+    }
+
+    private void UpdateLegend()
+    {
+        LegendItems.Clear();
+
+        foreach (var item in ProbeColourMap.GetLegend(SelectedProbe, SelectedHttpsMetric))
+        {
+            var brush = new SolidColorBrush(item.Color);
+            brush.Freeze();
+            LegendItems.Add(new LegendItem(item.Label, brush));
+        }
+    }
+
+    private static string FormatMilliseconds(double? value) => value.HasValue ? $"{value.Value:F1} ms" : "-- ms";
+
+    private static string FormatCurrentValue(ProbeSample sample)
     {
         if (sample.IsSuccess)
-            return $"{sample.RoundtripTime} ms";
+            return sample.LatencyMilliseconds.HasValue ? $"{sample.LatencyMilliseconds.Value:F1} ms" : "-- ms";
 
-        return sample.Status switch
+        return sample.Kind switch
         {
-            IPStatus.TimedOut => "Timed out",
-            IPStatus.Unknown => "Error",
+            ProbeKind.Ping => sample.PingStatus switch
+            {
+                IPStatus.TimedOut => "Timed out",
+                IPStatus.DestinationNetworkUnreachable => "Network unreachable",
+                IPStatus.DestinationHostUnreachable => "Host unreachable",
+                _ => "Failed"
+            },
+            ProbeKind.Https => sample.StatusCode.HasValue ? $"HTTP {sample.StatusCode}" : "Failed",
+            ProbeKind.Dns => "No answer",
+            ProbeKind.Jitter => "Send failed",
             _ => "Failed"
         };
     }
@@ -271,8 +478,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
-        _pingMonitor.SampleReceived -= OnSampleReceived;
-        _pingMonitor.StateChanged -= OnStateChanged;
-        _pingMonitor.StopAsync().GetAwaiter().GetResult();
+        _probeMonitor.SampleReceived -= OnSampleReceived;
+        _probeMonitor.StateChanged -= OnStateChanged;
+        _probeMonitor.StopAsync().GetAwaiter().GetResult();
     }
 }
