@@ -21,7 +21,7 @@ public partial class App : Application
         });
 
         builder.Services.AddSingleton<IProbeHistory>(_ => new ProbeHistory(50_000));
-        builder.Services.AddSingleton<IProbeTransport, SystemProbeTransport>();
+        builder.Services.AddSingleton<IProbeTransport>(_ => new SystemProbeTransport());
         builder.Services.AddSingleton<IProbeMonitorService, ProbeMonitorService>();
         builder.Services.AddSingleton<ISettingsService, WpfSettingsService>();
         builder.Services.AddSingleton<IApplicationService, WpfApplicationService>();

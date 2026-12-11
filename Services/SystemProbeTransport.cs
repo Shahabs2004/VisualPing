@@ -10,7 +10,11 @@ using VisualPing.Models;
 
 namespace VisualPing.Services;
 
-public sealed class SystemProbeTransport : IProbeTransport
+/// <param name="certificateValidation">
+/// Optional check for the server certificate. The app leaves it null and uses
+/// the normal TLS rules. Tests use it to trust a certificate they made.
+/// </param>
+public sealed class SystemProbeTransport(RemoteCertificateValidationCallback? certificateValidation = null) : IProbeTransport
 {
     private const int MaximumRedirects = 2;
     private const int MaximumHeaderBytes = 16 * 1024;
@@ -113,7 +117,8 @@ public sealed class SystemProbeTransport : IProbeTransport
                             new SslClientAuthenticationOptions
                             {
                                 TargetHost = uri.IdnHost,
-                                CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck
+                                CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck,
+                                RemoteCertificateValidationCallback = certificateValidation
                             },
                             token),
                         cancellationToken,
