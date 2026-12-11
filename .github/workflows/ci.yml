@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build solution
+        run: dotnet build VisualPing.sln --configuration Release --nologo
+
+      - name: Run tests
+        run: >-
+          dotnet test tests/VisualPing.Tests/VisualPing.Tests.csproj
+          --configuration Release --no-build --nologo
+          --logger "console;verbosity=normal"
