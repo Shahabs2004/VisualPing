@@ -1,21 +1,22 @@
 namespace VisualPing.Models;
 
-public sealed class PingHistory : IPingHistory
+public sealed class ProbeHistory : IProbeHistory
 {
-    private PingSample?[] _samples;
+    private ProbeSample?[] _samples;
     private readonly object _sync = new();
     private int _start;
     private int _count;
     private int _successfulCount;
-    private long _totalLatency;
+    private int _latencyCount;
+    private double _totalLatency;
 
-    public PingHistory(int capacity)
+    public ProbeHistory(int capacity)
     {
         if (capacity <= 0)
             throw new ArgumentOutOfRangeException(nameof(capacity));
 
         Capacity = capacity;
-        _samples = new PingSample[capacity];
+        _samples = new ProbeSample[capacity];
     }
 
     public int Capacity { get; private set; }
@@ -29,7 +30,7 @@ public sealed class PingHistory : IPingHistory
         }
     }
 
-    public void Add(PingSample sample)
+    public void Add(ProbeSample sample)
     {
         ArgumentNullException.ThrowIfNull(sample);
 
@@ -40,12 +41,7 @@ public sealed class PingHistory : IPingHistory
 
             if (overwritten is not null)
             {
-                if (overwritten.IsSuccess)
-                {
-                    _successfulCount--;
-                    _totalLatency -= overwritten.RoundtripTime!.Value;
-                }
-
+                RemoveFromTotals(overwritten);
                 _start = (_start + 1) % Capacity;
             }
             else
@@ -54,12 +50,7 @@ public sealed class PingHistory : IPingHistory
             }
 
             _samples[writeIndex] = sample;
-
-            if (sample.IsSuccess)
-            {
-                _successfulCount++;
-                _totalLatency += sample.RoundtripTime!.Value;
-            }
+            AddToTotals(sample);
         }
     }
 
@@ -73,22 +64,18 @@ public sealed class PingHistory : IPingHistory
             if (capacity == Capacity)
                 return;
 
-            var resizedSamples = new PingSample?[capacity];
+            var resizedSamples = new ProbeSample?[capacity];
             var retainedCount = Math.Min(_count, capacity);
             var skip = _count - retainedCount;
             _successfulCount = 0;
+            _latencyCount = 0;
             _totalLatency = 0;
 
             for (var i = 0; i < retainedCount; i++)
             {
                 var sample = _samples[(_start + skip + i) % Capacity]!;
                 resizedSamples[i] = sample;
-
-                if (sample.IsSuccess)
-                {
-                    _successfulCount++;
-                    _totalLatency += sample.RoundtripTime!.Value;
-                }
+                AddToTotals(sample);
             }
 
             _samples = resizedSamples;
@@ -106,19 +93,20 @@ public sealed class PingHistory : IPingHistory
             _start = 0;
             _count = 0;
             _successfulCount = 0;
+            _latencyCount = 0;
             _totalLatency = 0;
         }
     }
 
-    public PingSample[] GetLatest(int maximumCount)
+    public ProbeSample[] GetLatest(int maximumCount)
     {
         if (maximumCount <= 0)
-            return Array.Empty<PingSample>();
+            return Array.Empty<ProbeSample>();
 
         lock (_sync)
         {
             var take = Math.Min(maximumCount, _count);
-            var result = new PingSample[take];
+            var result = new ProbeSample[take];
             var skip = _count - take;
 
             for (var i = 0; i < take; i++)
@@ -128,7 +116,7 @@ public sealed class PingHistory : IPingHistory
         }
     }
 
-    public PingHistoryStatistics GetStatistics()
+    public ProbeHistoryStatistics GetStatistics()
     {
         lock (_sync)
         {
@@ -136,17 +124,45 @@ public sealed class PingHistory : IPingHistory
                 ? _samples[(_start + _count - 1) % Capacity]!.Timestamp - _samples[_start]!.Timestamp
                 : TimeSpan.Zero;
 
-            return new PingHistoryStatistics(
+            return new ProbeHistoryStatistics(
                 Capacity,
                 _count,
                 _successfulCount,
-                _successfulCount > 0 ? (double)_totalLatency / _successfulCount : 0,
-                _count > 0 ? (Count - _successfulCount) * 100.0 / _count : 0,
+                _latencyCount > 0 ? _totalLatency / _latencyCount : 0,
+                _count > 0 ? (_count - _successfulCount) * 100.0 / _count : 0,
                 duration);
         }
     }
 
-    public IEnumerator<PingSample> GetEnumerator() => ((IEnumerable<PingSample>)GetLatest(Count)).GetEnumerator();
+    public IEnumerator<ProbeSample> GetEnumerator() => ((IEnumerable<ProbeSample>)GetLatest(Count)).GetEnumerator();
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    private void AddToTotals(ProbeSample sample)
+    {
+        if (!sample.IsSuccess)
+            return;
+
+        _successfulCount++;
+
+        if (sample.LatencyMilliseconds.HasValue)
+        {
+            _latencyCount++;
+            _totalLatency += sample.LatencyMilliseconds.Value;
+        }
+    }
+
+    private void RemoveFromTotals(ProbeSample sample)
+    {
+        if (!sample.IsSuccess)
+            return;
+
+        _successfulCount--;
+
+        if (sample.LatencyMilliseconds.HasValue)
+        {
+            _latencyCount--;
+            _totalLatency -= sample.LatencyMilliseconds.Value;
+        }
+    }
 }
