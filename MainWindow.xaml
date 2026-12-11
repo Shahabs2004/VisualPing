@@ -5,9 +5,9 @@
         xmlns:viewModels="clr-namespace:VisualPing.ViewModels"
         Title="Visual Ping Monitor"
         Width="960"
-        Height="680"
+        Height="720"
         MinWidth="420"
-        MinHeight="480"
+        MinHeight="520"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize"
         Background="{StaticResource WindowBackground}"
@@ -53,7 +53,7 @@
 
         <ScrollViewer x:Name="contentScroll"
                       Grid.Row="1"
-                      VerticalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
             <Grid x:Name="contentGrid" Margin="20">
                 <Grid.RowDefinitions>
@@ -98,7 +98,7 @@
                                        FontSize="11" />
                         </Border>
 
-                        <TextBlock Text="Start monitoring to see ping history"
+                        <TextBlock Text="Start monitoring to see probe history"
                                    Foreground="#94A3B8"
                                    FontSize="14"
                                    HorizontalAlignment="Center"
@@ -145,7 +145,11 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
-                                            <Rectangle Width="9" Height="9" Fill="{Binding Swatch}" VerticalAlignment="Center" />
+                                            <Rectangle Width="9"
+                                                       Height="9"
+                                                       Fill="{Binding Swatch}"
+                                                       VerticalAlignment="Center"
+                                                       Visibility="{Binding ShowSwatch, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding Label}"
                                                        Foreground="#E2E8F0"
                                                        FontSize="11"
@@ -158,8 +162,13 @@
                     </Grid>
                 </Border>
 
-                <StackPanel x:Name="sidePanel" Grid.Row="0" Grid.Column="1" Width="240">
-                    <GroupBox Header="Statistics" MinWidth="220" Margin="0,0,0,12">
+                <ScrollViewer x:Name="sideScroll"
+                              Grid.Row="0"
+                              Grid.Column="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="sidePanel">
+                    <GroupBox Header="Statistics" MinWidth="200" Margin="0,0,0,12">
                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -169,7 +178,7 @@
                                 <TextBlock Text="{Binding CountLabel}" Style="{StaticResource StatisticLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding SampleCount}" Style="{StaticResource StatisticValue}" />
                             </Grid>
-                            <Grid Margin="0,6,0,0">
+                            <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -177,7 +186,7 @@
                                 <TextBlock Text="{Binding CurrentLabel}" Style="{StaticResource StatisticLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding CurrentValue}" Style="{StaticResource CurrentPingText}" />
                             </Grid>
-                            <Grid Margin="0,6,0,0">
+                            <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -185,30 +194,21 @@
                                 <TextBlock Text="{Binding AverageLabel}" Style="{StaticResource StatisticLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding AverageValue}" Style="{StaticResource StatisticValue}" />
                             </Grid>
-                            <Grid Margin="0,6,0,0">
+                            <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Packet Loss" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Text="{Binding LossLabel}" Style="{StaticResource StatisticLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding PacketLoss}" Style="{StaticResource StatisticValue}" />
                             </Grid>
-                            <Grid Margin="0,6,0,0">
+                            <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Duration" Style="{StaticResource StatisticLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Duration}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-
-                            <Grid Margin="0,6,0,0" Visibility="{Binding IsTcpProbe, Converter={StaticResource BoolToVisibility}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Connect Time" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding ConnectTime}" Style="{StaticResource StatisticValue}" />
                             </Grid>
 
                             <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
@@ -262,13 +262,14 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ping Interval (ms)"
+                                <TextBlock Text="Interval (ms)"
                                            Style="{StaticResource StatisticLabel}"
                                            Margin="0,0,8,0" />
                                 <ComboBox Grid.Column="1"
                                           MinWidth="92"
                                           ItemsSource="{x:Static viewModels:MainWindowViewModel.Intervals}"
-                                          SelectedValue="{Binding IntervalMilliseconds, Mode=TwoWay}" />
+                                          SelectedValue="{Binding IntervalMilliseconds, Mode=TwoWay}"
+                                          AutomationProperties.Name="Probe interval milliseconds" />
                             </Grid>
 
                             <Grid Margin="0,0,0,8">
@@ -282,7 +283,8 @@
                                 <ComboBox Grid.Column="1"
                                           MinWidth="92"
                                           ItemsSource="{x:Static viewModels:MainWindowViewModel.Timeouts}"
-                                          SelectedValue="{Binding TimeoutMilliseconds, Mode=TwoWay}" />
+                                          SelectedValue="{Binding TimeoutMilliseconds, Mode=TwoWay}"
+                                          AutomationProperties.Name="Probe timeout milliseconds" />
                             </Grid>
 
                             <TextBlock Text="History Capacity (100–50,000)"
@@ -322,7 +324,8 @@
                                       IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" />
                         </StackPanel>
                     </GroupBox>
-                </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </ScrollViewer>
 

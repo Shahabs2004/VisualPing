@@ -10,12 +10,12 @@ using VisualPing.Services;
 
 namespace VisualPing.ViewModels;
 
-public sealed record LegendItem(string Label, Brush Swatch);
+public sealed record LegendItem(string Label, Brush Swatch, bool ShowSwatch = true);
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     public static IReadOnlyList<int> Intervals { get; } = new[] { 200, 500, 1000, 2000, 5000, 10000 };
-    public static IReadOnlyList<int> Timeouts { get; } = new[] { 100, 200, 500, 1000, 2000 };
+    public static IReadOnlyList<int> Timeouts { get; } = new[] { 100, 200, 500, 1000, 2000, 5000 };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
 
@@ -61,6 +61,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CurrentLabel))]
     [NotifyPropertyChangedFor(nameof(AverageLabel))]
     [NotifyPropertyChangedFor(nameof(CountLabel))]
+    [NotifyPropertyChangedFor(nameof(LossLabel))]
     private ProbeKind _selectedProbe = ProbeKind.Ping;
 
     [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
@@ -120,6 +121,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string CountLabel => SelectedProbe == ProbeKind.Ping ? "Ping Count" : "Samples";
 
+    public string LossLabel => SelectedProbe is ProbeKind.Ping or ProbeKind.Jitter ? "Packet Loss" : "Failures";
+
     public Task InitializeAsync() => AutoStart ? ToggleProbeAsync() : Task.CompletedTask;
 
     partial void OnIntervalMillisecondsChanged(int value)
@@ -151,6 +154,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _probeMonitor.History.Clear();
             CurrentValue = "-- ms";
+            ConnectTime = "-- ms";
+            DnsTime = "-- ms";
+            TlsTime = "-- ms";
+            FirstByteTime = "-- ms";
+            AddressCountText = "--";
+            StatusMessage = "Ready";
+            HasStatusError = false;
             HistoryVersion++;
             UpdateStatistics();
         }
@@ -372,7 +382,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             CurrentValue = FormatCurrentValue(sample);
             HasStatusError = !sample.IsSuccess;
             StatusMessage = sample.IsSuccess
-                ? $"Probing {_probeMonitor.CurrentKind} {DescribeCurrentTarget()}".TrimEnd()
+                ? $"Probing {DescribeCurrentTarget()}".TrimEnd()
                 : $"{CurrentValue} {sample.Error}".Trim();
             UpdateExtraStatistics();
             UpdateStatistics();
@@ -417,7 +427,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var statistics = _probeMonitor.History.GetStatistics();
         SampleCount = statistics.Count > 0 ? statistics.Count.ToString("N0") : "--";
-        AverageValue = statistics.Count > 0 ? $"{statistics.AverageLatency:F1} ms" : "-- ms";
+        AverageValue = statistics.SuccessfulCount > 0 ? $"{statistics.AverageLatency:F1} ms" : "-- ms";
         PacketLoss = $"{statistics.PacketLossPercent:F1}%";
         Duration = statistics.Duration.TotalHours >= 1
             ? statistics.Duration.ToString(@"hh\:mm\:ss")
@@ -445,7 +455,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             var brush = new SolidColorBrush(item.Color);
             brush.Freeze();
-            LegendItems.Add(new LegendItem(item.Label, brush));
+            LegendItems.Add(new LegendItem(item.Label, brush, item.ShowSwatch));
         }
     }
 

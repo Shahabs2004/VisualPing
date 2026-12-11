@@ -92,7 +92,7 @@ public partial class MainWindow : Window
         var chromeVisibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
 
         MinWidth = isPureDisplay ? 200 : 420;
-        MinHeight = isPureDisplay ? 160 : 480;
+        MinHeight = isPureDisplay ? 160 : 520;
         headerBorder.Visibility = chromeVisibility;
         pingControlsBorder.Visibility = chromeVisibility;
         statusBorder.Visibility = chromeVisibility;
@@ -119,13 +119,11 @@ public partial class MainWindow : Window
         graphHost.BorderThickness = isPureDisplay ? new Thickness(0) : new Thickness(1);
         graphHost.CornerRadius = new CornerRadius(isPureDisplay ? 0 : 10);
 
-        sidePanel.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetRow(sidePanel, !isPureDisplay && isCompact ? 1 : 0);
-        Grid.SetColumn(sidePanel, !isPureDisplay && isCompact ? 0 : 1);
-        Grid.SetColumnSpan(sidePanel, !isPureDisplay && isCompact ? 2 : 1);
-        sidePanel.Width = !isPureDisplay && !isCompact ? 240 : double.NaN;
-        sidePanel.Orientation = !isPureDisplay && isCompact && width >= 700 ? Orientation.Horizontal : Orientation.Vertical;
-        sidePanel.Margin = !isPureDisplay && isCompact ? new Thickness(0, 12, 0, 0) : new Thickness(0);
+        sideScroll.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetRow(sideScroll, !isPureDisplay && isCompact ? 1 : 0);
+        Grid.SetColumn(sideScroll, !isPureDisplay && isCompact ? 0 : 1);
+        Grid.SetColumnSpan(sideScroll, !isPureDisplay && isCompact ? 2 : 1);
+        sideScroll.Margin = !isPureDisplay && isCompact ? new Thickness(0, 12, 0, 0) : new Thickness(0);
 
         historyOverlay.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
         historySummaryText.Visibility = !isPureDisplay && width < 700 ? Visibility.Collapsed : Visibility.Visible;
