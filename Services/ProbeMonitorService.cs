@@ -16,7 +16,6 @@ public sealed class ProbeMonitorService(IProbeHistory history, IProbeTransport t
 
     public IProbeHistory History { get; } = history ?? throw new ArgumentNullException(nameof(history));
     public bool IsRunning { get; private set; }
-    public ProbeKind CurrentKind { get; private set; } = ProbeKind.Ping;
 
     public event EventHandler<ProbeSample>? SampleReceived;
     public event EventHandler? StateChanged;
@@ -41,7 +40,6 @@ public sealed class ProbeMonitorService(IProbeHistory history, IProbeTransport t
 
             var cancellation = new CancellationTokenSource();
             _cancellation = cancellation;
-            CurrentKind = request.Kind;
             SetRunning(true);
             _runTask = RunAsync(request, cancellation.Token);
         }
@@ -120,7 +118,7 @@ public sealed class ProbeMonitorService(IProbeHistory history, IProbeTransport t
 
                     if (measurement.Success && tickRequest.Kind == ProbeKind.Jitter)
                     {
-                        gap = ProbeTimings.Gap(lastSuccess, now) ?? 0;
+                        gap = ProbeTimings.Gap(lastSuccess, now);
                         lastSuccess = now;
                     }
 

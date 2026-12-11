@@ -4,10 +4,14 @@ using VisualPing.Models;
 
 namespace VisualPing.Controls;
 
-public sealed record ProbeLegendItem(Color Color, string Label);
+public sealed record ProbeLegendItem(Color Color, string Label, bool ShowSwatch = true);
 
 public static class ProbeColourMap
 {
+    private const int FullGreen = 255;
+    private const int SlowestGreen = 40;
+    private const double FastMilliseconds = 10;
+
     public static Color GetSampleColor(
         ProbeSample sample,
         ProbeKind kind,
@@ -32,27 +36,40 @@ public static class ProbeColourMap
             return Colors.Red;
         }
 
-        var value = kind == ProbeKind.Jitter
-            ? Math.Abs((sample.LatencyMilliseconds ?? 0) - intervalMilliseconds)
+        var value = GetValue(sample, kind, httpsMetric, intervalMilliseconds);
+        var scale = Math.Max(1, GetScale(kind, httpsMetric, timeoutMilliseconds, intervalMilliseconds));
+
+        return Color.FromRgb(0, (byte)GetGreen(value, scale), 0);
+    }
+
+    // The first jitter packet has no gap yet, so it counts as on time.
+    private static double GetValue(ProbeSample sample, ProbeKind kind, HttpsColorMetric httpsMetric, double intervalMilliseconds)
+        => kind == ProbeKind.Jitter
+            ? Math.Abs((sample.LatencyMilliseconds ?? intervalMilliseconds) - intervalMilliseconds)
             : ProbeSampleFactory.SelectColourValue(sample, kind, httpsMetric) ?? 0;
 
-        var scale = Math.Max(1, kind == ProbeKind.Jitter ? intervalMilliseconds : timeoutMilliseconds);
-        var green = value <= 10
-            ? 255
-            : (int)Math.Clamp(255.0 - value * 255.0 / scale, 0, 255);
+    // An HTTPS request may use the timeout for DNS, connect, TLS and the first byte.
+    private static double GetScale(ProbeKind kind, HttpsColorMetric httpsMetric, double timeoutMilliseconds, double intervalMilliseconds)
+        => kind == ProbeKind.Jitter
+            ? intervalMilliseconds
+            : kind == ProbeKind.Https && httpsMetric == HttpsColorMetric.Total
+                ? timeoutMilliseconds * 4
+                : timeoutMilliseconds;
 
-        return Color.FromRgb(0, (byte)green, 0);
-    }
+    private static int GetGreen(double value, double scale)
+        => value <= FastMilliseconds
+            ? FullGreen
+            : (int)Math.Clamp(FullGreen - value * FullGreen / scale, SlowestGreen, FullGreen);
 
     public static IReadOnlyList<ProbeLegendItem> GetLegend(ProbeKind kind, HttpsColorMetric httpsMetric)
     {
         var items = new List<ProbeLegendItem>
         {
-            new(Color.FromRgb(0, 255, 0), kind == ProbeKind.Jitter ? "On time" : "Fast"),
+            new(Color.FromRgb(0, FullGreen, 0), kind == ProbeKind.Jitter ? "On time" : "Fast"),
             new(Color.FromRgb(0, 90, 0), kind == ProbeKind.Jitter ? "Jittery" : "Slow")
         };
 
-        items.Add(new ProbeLegendItem(Colors.Red, kind == ProbeKind.Jitter ? "Sent failed" : "Failed"));
+        items.Add(new ProbeLegendItem(Colors.Red, kind == ProbeKind.Jitter ? "Send failed" : "Failed"));
 
         if (kind == ProbeKind.Ping)
         {
@@ -63,14 +80,15 @@ public static class ProbeColourMap
         if (kind == ProbeKind.Https)
         {
             items.Add(new ProbeLegendItem(
-                Color.FromRgb(0, 255, 0),
+                Colors.White,
                 httpsMetric switch
                 {
                     HttpsColorMetric.Dns => "Colour: DNS time",
                     HttpsColorMetric.Tls => "Colour: TLS time",
                     HttpsColorMetric.FirstByte => "Colour: first byte",
                     _ => "Colour: total time"
-                }));
+                },
+                ShowSwatch: false));
         }
 
         return items;

@@ -113,24 +113,6 @@ public sealed class ProbeSampleFactoryTests
     }
 
     [Fact]
-    public void ProbeTimings_HttpsTotal_SumsThePartsWhenTotalIsMissing()
-    {
-        var measurement = new ProbeMeasurement(
-            true, null, DnsMilliseconds: 10, ConnectMilliseconds: 20, TlsMilliseconds: 30, FirstByteMilliseconds: 40);
-
-        Assert.Equal(100, ProbeTimings.HttpsTotal(measurement));
-    }
-
-    [Fact]
-    public void ProbeTimings_HttpsTotal_PrefersMeasuredTotal()
-    {
-        var measurement = new ProbeMeasurement(
-            true, 111, DnsMilliseconds: 10, ConnectMilliseconds: 20, TlsMilliseconds: 30, FirstByteMilliseconds: 40);
-
-        Assert.Equal(111, ProbeTimings.HttpsTotal(measurement));
-    }
-
-    [Fact]
     public void ProbeTimings_Gap_ReturnsNullForTheFirstSample()
     {
         Assert.Null(ProbeTimings.Gap(null, Now));

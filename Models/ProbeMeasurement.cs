@@ -65,24 +65,6 @@ public static class ProbeSampleFactory
 
 public static class ProbeTimings
 {
-    public static double? HttpsTotal(ProbeMeasurement measurement)
-    {
-        if (measurement.TotalMilliseconds.HasValue)
-            return measurement.TotalMilliseconds;
-
-        var parts = new[]
-        {
-            measurement.DnsMilliseconds,
-            measurement.ConnectMilliseconds,
-            measurement.TlsMilliseconds,
-            measurement.FirstByteMilliseconds
-        };
-
-        return parts.Any(part => part.HasValue)
-            ? parts.Sum(part => part ?? 0)
-            : null;
-    }
-
     public static double? HttpsTotal(ProbeSample sample)
     {
         if (sample.LatencyMilliseconds.HasValue)

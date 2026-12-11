@@ -6,7 +6,6 @@ public interface IProbeMonitorService : IDisposable
 {
     IProbeHistory History { get; }
     bool IsRunning { get; }
-    ProbeKind CurrentKind { get; }
     event EventHandler<ProbeSample>? SampleReceived;
     event EventHandler? StateChanged;
     Task StartAsync(ProbeRequest request);

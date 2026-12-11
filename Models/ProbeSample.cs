@@ -14,14 +14,4 @@ public sealed record ProbeSample(
     double? FirstByteMilliseconds = null,
     int? AddressCount = null,
     int? StatusCode = null,
-    IPStatus PingStatus = IPStatus.Success)
-{
-    public static ProbeSample Ping(DateTimeOffset timestamp, long? roundtripTime, IPStatus status, string? error = null)
-        => new(
-            ProbeKind.Ping,
-            timestamp,
-            status == IPStatus.Success && roundtripTime.HasValue,
-            roundtripTime,
-            error,
-            PingStatus: status);
-}
+    IPStatus PingStatus = IPStatus.Success);

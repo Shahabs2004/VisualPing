@@ -114,6 +114,31 @@ public sealed class ProbeMonitorServiceTests
         Assert.True(samples[1].LatencyMilliseconds >= 20);
     }
 
+    [Fact]
+    public async Task Jitter_FirstSampleHasNoGap()
+    {
+        using var history = new TestHistory();
+        using var transport = new FakeTransport { Next = () => new ProbeMeasurement(true, 0.2) };
+        using var monitor = CreateMonitor(history.History, transport);
+
+        await monitor.StartAsync(new ProbeRequest
+        {
+            Kind = ProbeKind.Jitter,
+            Host = "127.0.0.1",
+            Port = 5060,
+            IntervalMilliseconds = 60,
+            TimeoutMilliseconds = 100
+        });
+
+        await WaitForAsync(() => history.History.Count >= 2);
+        await monitor.StopAsync();
+
+        var samples = history.History.GetLatest(10);
+
+        Assert.Null(samples[0].LatencyMilliseconds);
+        Assert.NotNull(samples[1].LatencyMilliseconds);
+    }
+
     private static ProbeMonitorService CreateMonitor(IProbeHistory history, IProbeTransport transport)
         => new(history, transport, NullLogger<ProbeMonitorService>.Instance);
 
