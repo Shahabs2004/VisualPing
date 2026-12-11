@@ -54,7 +54,8 @@
         <ScrollViewer x:Name="contentScroll"
                       Grid.Row="1"
                       VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
+                      HorizontalScrollBarVisibility="Disabled"
+                      FocusVisualStyle="{x:Null}">
             <Grid x:Name="contentGrid" Margin="20">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
