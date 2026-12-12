@@ -35,29 +35,35 @@ jobs:
       - name: Publish self-contained single-file release
         run: dotnet publish VisualPing.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:SatelliteResourceLanguages=en -o ./publish/single-file-selfcontained
 
+      - name: Create zip archives
+        run: |
+          Compress-Archive -Path ./publish/release/* -DestinationPath ./publish/VisualPing-release.zip -Force
+          Compress-Archive -Path ./publish/single-file/* -DestinationPath ./publish/VisualPing-single-file.zip -Force
+          Compress-Archive -Path ./publish/single-file-selfcontained/* -DestinationPath ./publish/VisualPing-single-file-selfcontained.zip -Force
+
       - name: Upload multi-file artifact
         uses: actions/upload-artifact@v4
         with:
           name: VisualPing-release
-          path: ./publish/release
+          path: ./publish/VisualPing-release.zip
 
       - name: Upload small single-file artifact
         uses: actions/upload-artifact@v4
         with:
           name: VisualPing-single-file
-          path: ./publish/single-file/VisualPing.exe
+          path: ./publish/VisualPing-single-file.zip
 
       - name: Upload self-contained single-file artifact
         uses: actions/upload-artifact@v4
         with:
           name: VisualPing-single-file-selfcontained
-          path: ./publish/single-file-selfcontained/VisualPing.exe
+          path: ./publish/VisualPing-single-file-selfcontained.zip
 
       - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ./publish/release/VisualPing.exe
-            ./publish/single-file/VisualPing.exe
-            ./publish/single-file-selfcontained/VisualPing.exe
+            ./publish/VisualPing-release.zip
+            ./publish/VisualPing-single-file.zip
+            ./publish/VisualPing-single-file-selfcontained.zip
