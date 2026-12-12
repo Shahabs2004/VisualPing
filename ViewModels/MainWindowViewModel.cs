@@ -22,14 +22,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
     public static IReadOnlyList<ColourScale> ColourScales { get; } = Enum.GetValues<ColourScale>();
 
-    private readonly IProbeMonitorService _probeMonitor;
-    private readonly IProbeMonitorService _compareMonitor;
+        private readonly IProbeMonitorService _probeMonitor;
     private readonly IProbeTransport _transport;
     private readonly ISettingsService _settingsService;
     private readonly IApplicationService _applicationService;
     private readonly IUiDispatcher _dispatcher;
+        private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<MainWindowViewModel> _logger;
     private bool _disposed;
+
+    public ObservableCollection<ProbeChart> Charts { get; } = new();
 
     [ObservableProperty] private string _address = "127.0.0.1";
     [ObservableProperty] private int _intervalMilliseconds = 1000;
@@ -74,36 +76,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
     [ObservableProperty] private ColourScale _selectedColourScale = ColourScale.Default;
     [ObservableProperty] private bool _showHttpsPhases;
-    [ObservableProperty] private bool _isCompareMode;
-
-    partial void OnIsCompareModeChanged(bool value)
-    {
-        if (!_probeMonitor.IsRunning)
-            return;
-
-        if (value)
-        {
-            var request = new ProbeRequest
-            {
-                Kind = SelectedProbe,
-                Host = CompareAddress,
-                Url = CompareAddress,
-                Port = SelectedProbe == ProbeKind.Tcp ? TcpPort : JitterPort,
-                TimeoutMilliseconds = TimeoutMilliseconds,
-                IntervalMilliseconds = IntervalMilliseconds
-            };
-
-            if (ProbeRequest.TryValidate(request, out _))
-                _ = _compareMonitor.StartAsync(request);
-        }
-        else
-        {
-            _ = _compareMonitor.StopAsync();
-            _compareMonitor.History.Clear();
-            CompareHistoryVersion++;
-        }
-    }    [ObservableProperty] private string _compareAddress = "127.0.0.1";
-    [ObservableProperty] private long _compareHistoryVersion;
     [ObservableProperty] private string _tcpHost = "127.0.0.1";
     [ObservableProperty] private int _tcpPort = 80;
     [ObservableProperty] private string _httpsUrl = "https://example.com/";
@@ -123,21 +95,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _probeMonitor = probeMonitor ?? throw new ArgumentNullException(nameof(probeMonitor));
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
-        _compareMonitor = new ProbeMonitorService(new ProbeHistory(50000), _transport, loggerFactory.CreateLogger<ProbeMonitorService>());
+        _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _applicationService = applicationService ?? throw new ArgumentNullException(nameof(applicationService));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
+        var primaryChart = new ProbeChart(_probeMonitor, Address) { IsRemovable = false };
+        Charts.Add(primaryChart);
         _probeMonitor.SampleReceived += OnSampleReceived;
         _probeMonitor.StateChanged += OnStateChanged;
-        _compareMonitor.SampleReceived += OnCompareSampleReceived;
         UpdateLegend();
         UpdateStatistics();
     }
 
     public IProbeHistory History => _probeMonitor.History;
-    public IProbeHistory CompareHistory => _compareMonitor.History;
 
     public ObservableCollection<LegendItem> LegendItems { get; } = new();
 
@@ -173,16 +145,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIntervalMillisecondsChanged(int value)
     {
         if (value > 0 && TimeoutMilliseconds > 0)
+        {
             _probeMonitor.UpdateTiming(TimeoutMilliseconds, value);
+            foreach (var chart in Charts.Skip(1))
+                chart.Monitor.UpdateTiming(TimeoutMilliseconds, value);
+        }
 
-        HistoryVersion++;
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
         UpdateLegend();
     }
 
     partial void OnTimeoutMillisecondsChanged(int value)
     {
         if (value > 0 && IntervalMilliseconds > 0)
+        {
             _probeMonitor.UpdateTiming(value, IntervalMilliseconds);
+            foreach (var chart in Charts.Skip(1))
+                chart.Monitor.UpdateTiming(value, IntervalMilliseconds);
+        }
     }
 
     partial void OnSelectedProbeChanged(ProbeKind value)
@@ -197,8 +178,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         else
         {
-            _probeMonitor.History.Clear();
-            _compareMonitor.History.Clear();
+            foreach (var chart in Charts)
+                chart.Monitor.History.Clear();
+            foreach (var chart in Charts)
+                chart.HistoryVersion++;
             CurrentValue = "-- ms";
             ConnectTime = "-- ms";
             DnsTime = "-- ms";
@@ -214,24 +197,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedHttpsMetricChanged(HttpsColorMetric value)
     {
-        HistoryVersion++;
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
         UpdateLegend();
     }
 
     partial void OnSelectedColourScaleChanged(ColourScale value)
     {
-        HistoryVersion++;
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
         UpdateLegend();
     }
 
     partial void OnShowHttpsPhasesChanged(bool value)
     {
-        HistoryVersion++;
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
     }
 
     partial void OnPixelSizeChanged(int value)
     {
-        HistoryVersion++;
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
     }
 
     [RelayCommand]
@@ -265,10 +252,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             await _probeMonitor.StartAsync(request);
-            if (IsCompareMode)
+            Charts[0].Target = request.Describe();
+            foreach (var chart in Charts.Skip(1))
             {
-                var compareRequest = request with { Host = CompareAddress, Url = CompareAddress };
-                await _compareMonitor.StartAsync(compareRequest);
+                var extraRequest = BuildExtraRequest(chart.Target);
+                if (ProbeRequest.TryValidate(extraRequest, out _))
+                    await chart.Monitor.StartAsync(extraRequest);
             }
             StatusMessage = $"Probing {request.Describe()}";
             HasStatusError = false;
@@ -358,10 +347,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ClearHistory()
     {
-        _probeMonitor.History.Clear();
-        _compareMonitor.History.Clear();
-        HistoryVersion++;
-        CompareHistoryVersion++;
+                foreach (var chart in Charts)
+            chart.Monitor.History.Clear();
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
         CurrentValue = "-- ms";
         ConnectTime = "-- ms";
         DnsTime = "-- ms";
@@ -463,7 +452,59 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Exit() => _applicationService.Shutdown();
 
-    private ProbeRequest BuildRequest() => new()
+        [RelayCommand]
+    private void AddProbe()
+    {
+        var defaultTarget = SelectedProbe switch
+        {
+            ProbeKind.Https => "https://example.com/",
+            ProbeKind.Dns => "example.com",
+            _ => "127.0.0.1"
+        };
+
+        var monitor = new ProbeMonitorService(new ProbeHistory(HistoryCapacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+        var chart = new ProbeChart(monitor, defaultTarget);
+        monitor.SampleReceived += (_, _) => _dispatcher.Invoke(() => chart.HistoryVersion++);
+        Charts.Add(chart);
+
+        if (_probeMonitor.IsRunning)
+        {
+            var request = BuildExtraRequest(defaultTarget);
+            if (ProbeRequest.TryValidate(request, out _))
+                _ = monitor.StartAsync(request);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveProbeAsync(ProbeChart? chart)
+    {
+        if (chart is null || Charts.Count <= 1 || chart == Charts[0])
+            return;
+
+        await chart.Monitor.StopAsync();
+        Charts.Remove(chart);
+        chart.Dispose();
+    }
+
+    private ProbeRequest BuildExtraRequest(string target) => new()
+    {
+        Kind = SelectedProbe,
+        Host = SelectedProbe switch
+        {
+            ProbeKind.Ping => target,
+            ProbeKind.Tcp => target,
+            ProbeKind.Dns => target,
+            ProbeKind.Jitter => target,
+            _ => target
+        },
+        Port = SelectedProbe == ProbeKind.Tcp ? TcpPort : JitterPort,
+        Url = SelectedProbe == ProbeKind.Https ? target : target,
+        DnsServer = string.IsNullOrWhiteSpace(DnsServer) ? null : DnsServer,
+        TimeoutMilliseconds = TimeoutMilliseconds,
+        IntervalMilliseconds = IntervalMilliseconds
+    };
+
+    private ProbeRequest BuildRequest() => new()
     {
         Kind = SelectedProbe,
         Host = SelectedProbe switch
@@ -486,7 +527,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             await _probeMonitor.StopAsync();
-            await _compareMonitor.StopAsync();
+            foreach (var chart in Charts.Skip(1))
+                await chart.Monitor.StopAsync();
         }
         catch (Exception exception)
         {
@@ -497,10 +539,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task StopForProbeChangeAsync()
     {
         await StopAsync();
-        _probeMonitor.History.Clear();
-        _compareMonitor.History.Clear();
-        HistoryVersion++;
-        CompareHistoryVersion++;
+                foreach (var chart in Charts)
+            chart.Monitor.History.Clear();
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
         CurrentValue = "-- ms";
         ConnectTime = "-- ms";
         DnsTime = "-- ms";
@@ -517,7 +559,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_disposed)
                 return;
 
-            HistoryVersion++;
+            Charts[0].HistoryVersion++;
             CurrentValue = FormatCurrentValue(sample);
             var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
             HasStatusError = !sample.IsSuccess || thresholdExceeded;
@@ -528,17 +570,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     : $"Probing {DescribeCurrentTarget()}".TrimEnd();
             UpdateExtraStatistics();
             UpdateStatistics();
-        });
-    }
-
-    private void OnCompareSampleReceived(object? sender, ProbeSample sample)
-    {
-        _dispatcher.Invoke(() =>
-        {
-            if (_disposed)
-                return;
-
-            CompareHistoryVersion++;
         });
     }
 
@@ -571,10 +602,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void ResizeHistory(int capacity)
     {
-        _probeMonitor.History.Resize(capacity);
+        foreach (var chart in Charts)
+            chart.Monitor.History.Resize(capacity);
         HistoryCapacity = capacity;
         HistoryCapacityText = capacity.ToString();
-        HistoryVersion++;
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
         UpdateStatistics();
     }
 
@@ -645,9 +678,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _probeMonitor.SampleReceived -= OnSampleReceived;
         _probeMonitor.StateChanged -= OnStateChanged;
-        _compareMonitor.SampleReceived -= OnCompareSampleReceived;
-        _probeMonitor.StopAsync().GetAwaiter().GetResult();
-        _compareMonitor.StopAsync().GetAwaiter().GetResult();
-        _compareMonitor.Dispose();
+        foreach (var chart in Charts)
+        {
+            chart.Monitor.StopAsync().GetAwaiter().GetResult();
+            chart.Dispose();
+        }
     }
 }

@@ -18,9 +18,9 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-        heatmap.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
-        heatmap.MouseMove += PingGraph_MouseMove;
-        heatmap.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
+        graphHost.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
+        graphHost.MouseMove += PingGraph_MouseMove;
+        graphHost.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
         UpdateLayout(Width);
         UpdateTitle();
     }
@@ -40,8 +40,8 @@ public partial class MainWindow : Window
         if (eventArguments.PropertyName == nameof(MainWindowViewModel.IsPureDisplay))
         {
             _isDragCandidate = false;
-            if (heatmap.IsMouseCaptured)
-                heatmap.ReleaseMouseCapture();
+            if (graphHost.IsMouseCaptured)
+                graphHost.ReleaseMouseCapture();
             UpdateLayout(Width);
         }
         UpdateTitle();
@@ -68,7 +68,7 @@ public partial class MainWindow : Window
 
         _dragStart = eventArguments.GetPosition(this);
         _isDragCandidate = true;
-        heatmap.CaptureMouse();
+        graphHost.CaptureMouse();
     }
 
     private void PingGraph_MouseMove(object sender, MouseEventArgs eventArguments)
@@ -82,15 +82,15 @@ public partial class MainWindow : Window
             return;
 
         _isDragCandidate = false;
-        heatmap.ReleaseMouseCapture();
+        graphHost.ReleaseMouseCapture();
         DragMove();
     }
 
     private void PingGraph_MouseLeftButtonUp(object sender, MouseButtonEventArgs eventArguments)
     {
         _isDragCandidate = false;
-        if (heatmap.IsMouseCaptured)
-            heatmap.ReleaseMouseCapture();
+        if (graphHost.IsMouseCaptured)
+            graphHost.ReleaseMouseCapture();
     }
 
     private void UpdateLayout(double width)
@@ -135,7 +135,7 @@ public partial class MainWindow : Window
 
         historyOverlay.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
         historySummaryText.Visibility = !isPureDisplay && width < 700 ? Visibility.Collapsed : Visibility.Visible;
-        heatmap.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
+        graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
     protected override void OnClosed(EventArgs eventArguments)
