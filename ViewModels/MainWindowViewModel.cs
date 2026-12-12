@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Windows.Media;
-using Brush = System.Windows.Media.Brush;
 using Microsoft.Extensions.Logging;
 using VisualPing.Controls;
 using VisualPing.Models;

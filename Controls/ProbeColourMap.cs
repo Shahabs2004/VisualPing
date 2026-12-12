@@ -1,7 +1,5 @@
 using System.Net.NetworkInformation;
 using System.Windows.Media;
-using Color = System.Windows.Media.Color;
-using Pen = System.Windows.Media.Pen;
 using VisualPing.Models;
 
 namespace VisualPing.Controls;
