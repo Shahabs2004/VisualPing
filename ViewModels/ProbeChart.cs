@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using VisualPing.Models;
 using VisualPing.Services;
 
@@ -31,6 +32,10 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
 
     [ObservableProperty] private long _historyVersion;
 
+    [ObservableProperty] private string _historyCapacityText = "50000";
+
+    [ObservableProperty] private string _sampleSummary = string.Empty;
+
     [ObservableProperty] private bool _isRemovable = true;
 
     [ObservableProperty] private bool _showHttpsPhases;
@@ -44,8 +49,25 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
         Monitor = monitor ?? throw new ArgumentNullException(nameof(monitor));
         _target = target ?? string.Empty;
         _selectedProbe = probeKind;
+        _historyCapacityText = monitor.History.Capacity.ToString();
         RefreshTarget();
+        RefreshSampleSummary();
     }
+
+    public void RefreshSampleSummary() => SampleSummary = $"{History.Count:N0} / {History.Capacity:N0} samples in memory";
+
+    [RelayCommand]
+    private void ApplyHistoryCapacity(string? text)
+    {
+        if (!int.TryParse(text?.Trim(), out var capacity) || capacity is < 100 or > 50000)
+            return;
+
+        Monitor.History.Resize(capacity);
+        HistoryCapacityText = capacity.ToString();
+        HistoryVersion++;
+    }
+
+    partial void OnHistoryVersionChanged(long value) => RefreshSampleSummary();
 
     public void RefreshTarget() => Target = BuildRequest(1000, 1000).Describe();
 

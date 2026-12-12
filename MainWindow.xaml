@@ -123,11 +123,16 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding Target}"
-                                                               Foreground="White"
-                                                               FontSize="16"
-                                                               FontWeight="SemiBold"
-                                                               VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Target}"
+                                                                   Foreground="White"
+                                                                   FontSize="16"
+                                                                   FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding SampleSummary}"
+                                                                   Foreground="#CBD5E1"
+                                                                   FontSize="11"
+                                                                   Margin="0,2,0,0" />
+                                                    </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Button Content="▶"
@@ -201,19 +206,6 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-
-                        <Border x:Name="historyOverlay"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Bottom"
-                                Margin="12"
-                                Background="#66000000"
-                                CornerRadius="5"
-                                Padding="8,4"
-                                IsHitTestVisible="False">
-                            <TextBlock Text="{Binding HistorySummary}"
-                                       Foreground="#E2E8F0"
-                                       FontSize="11" />
-                        </Border>
 
                         <TextBlock Text="Start monitoring to see probe history"
                                    Foreground="#94A3B8"

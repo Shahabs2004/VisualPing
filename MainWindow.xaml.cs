@@ -179,7 +179,6 @@ public partial class MainWindow : Window
         Grid.SetColumnSpan(sideScroll, !isPureDisplay && isCompact ? 2 : 1);
         sideScroll.Margin = !isPureDisplay && isCompact ? new Thickness(0, 12, 0, 0) : new Thickness(0);
 
-        historyOverlay.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 

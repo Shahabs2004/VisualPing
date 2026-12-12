@@ -4,7 +4,7 @@
         xmlns:viewModels="clr-namespace:VisualPing.ViewModels"
         Title="Probe Settings"
         Width="360"
-        Height="300"
+        Height="360"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
     <Grid Margin="12">
@@ -35,6 +35,24 @@
                 <TextBox Text="{Binding JitterHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" />
                 <TextBox Text="{Binding JitterPort, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="6,0,0,0" />
             </StackPanel>
+            <TextBlock Text="Memory capacity (100–50,000)" Margin="0,8,0,4" />
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="memoryCapacityInput"
+                         Width="92"
+                         MaxLength="5"
+                         Text="{Binding HistoryCapacityText, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="Enter a value from 100 to 50,000 and select Apply." />
+                <Button Grid.Column="1"
+                        Content="Apply"
+                        Command="{Binding ApplyHistoryCapacityCommand}"
+                        CommandParameter="{Binding Text, ElementName=memoryCapacityInput}"
+                        Margin="8,0,0,0" />
+            </Grid>
+
             <CheckBox Content="Show HTTPS phases"
                       IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}"
                       Margin="0,8,0,0" />

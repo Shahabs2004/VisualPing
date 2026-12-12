@@ -771,6 +771,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var chart in Charts)
         {
             chart.Monitor.History.Resize(capacity);
+            chart.HistoryCapacityText = capacity.ToString();
             chart.HistoryVersion++;
         }
         HistoryCapacity = capacity;
