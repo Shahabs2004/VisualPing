@@ -42,6 +42,17 @@ public sealed class ProbeColourMapTests
     }
 
     [Fact]
+    public void ColourScale_Blue_UsesBlueChannel()
+    {
+        var sample = new ProbeSample(ProbeKind.Ping, Now, true, 10);
+
+        var colour = ProbeColourMap.GetSampleColor(sample, ProbeKind.Ping, HttpsColorMetric.Total, 1000, 1000, ColourScale.Blue);
+
+        Assert.Equal(255, colour.B);
+        Assert.Equal(0, colour.R);
+    }
+
+    [Fact]
     public void FirstJitterPacketWithoutAGap_IsDrawnAsOnTime()
     {
         var sample = new ProbeSample(ProbeKind.Jitter, Now, true, null);

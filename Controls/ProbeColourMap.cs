@@ -106,6 +106,7 @@ public static class ProbeColourMap
                 httpsMetric switch
                 {
                     HttpsColorMetric.Dns => "Colour: DNS time",
+                    HttpsColorMetric.Connect => "Colour: connect time",
                     HttpsColorMetric.Tls => "Colour: TLS time",
                     HttpsColorMetric.FirstByte => "Colour: first byte",
                     _ => "Colour: total time"

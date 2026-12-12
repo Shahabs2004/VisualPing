@@ -26,7 +26,10 @@ public sealed class SettingsXmlTests
             DnsServer = "127.0.0.4",
             JitterHost = "127.0.0.5",
             JitterPort = 5060,
-            PixelSize = 6
+            PixelSize = 6,
+            LatencyThresholdMilliseconds = 250,
+            ColourScale = ColourScale.Grayscale,
+            ShowHttpsPhases = true
         };
 
         var loaded = SettingsXml.Deserialize(SettingsXml.Serialize(settings));
@@ -48,6 +51,9 @@ public sealed class SettingsXmlTests
         Assert.Equal(settings.JitterHost, loaded.JitterHost);
         Assert.Equal(settings.JitterPort, loaded.JitterPort);
         Assert.Equal(settings.PixelSize, loaded.PixelSize);
+        Assert.Equal(settings.LatencyThresholdMilliseconds, loaded.LatencyThresholdMilliseconds);
+        Assert.Equal(settings.ColourScale, loaded.ColourScale);
+        Assert.Equal(settings.ShowHttpsPhases, loaded.ShowHttpsPhases);
     }
 
     [Fact]
@@ -77,6 +83,9 @@ public sealed class SettingsXmlTests
         Assert.Equal(5060, loaded.JitterPort);
         Assert.Equal(string.Empty, loaded.DnsServer);
         Assert.Equal(4, loaded.PixelSize);
+        Assert.Equal(0, loaded.LatencyThresholdMilliseconds);
+        Assert.Equal(ColourScale.Default, loaded.ColourScale);
+        Assert.False(loaded.ShowHttpsPhases);
     }
 
     [Fact]
