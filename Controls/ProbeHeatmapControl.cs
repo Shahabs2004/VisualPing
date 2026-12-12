@@ -151,8 +151,12 @@ public sealed class ProbeHeatmapControl : FrameworkElement
             return;
         }
 
-        var index = rowIndex * columns + columnIndex;
-        var samples = History.GetLatest((int)Math.Min(int.MaxValue, (long)columns * rows));
+        var usePhases = ProbeKind == ProbeKind.Https && ShowHttpsPhases;
+        var rowsPerSample = usePhases ? 4 : 1;
+        var sampleRowIndex = rowIndex / rowsPerSample;
+        var index = sampleRowIndex * columns + columnIndex;
+        var sampleRows = Math.Max(1, rows / rowsPerSample);
+        var samples = History.GetLatest((int)Math.Min(int.MaxValue, (long)columns * sampleRows));
         if (index < 0 || index >= samples.Length)
         {
             ToolTip = null;
@@ -203,35 +207,37 @@ public sealed class ProbeHeatmapControl : FrameworkElement
             if (columns <= 0 || rows <= 0)
                 return Finish(drawing);
 
-            var visibleCapacity = (int)Math.Min(int.MaxValue, (long)columns * rows);
+            var usePhases = ProbeKind == ProbeKind.Https && ShowHttpsPhases;
+            var rowsPerSample = usePhases ? 4 : 1;
+            var sampleRows = Math.Max(1, rows / rowsPerSample);
+            var visibleCapacity = (int)Math.Min(int.MaxValue, (long)columns * sampleRows);
             var samples = History?.GetLatest(visibleCapacity) ?? Array.Empty<ProbeSample>();
 
             for (var index = 0; index < samples.Length; index++)
             {
                 var x = index % columns * pixelSize;
-                var y = index / columns * pixelSize;
+                var y = (index / columns) * rowsPerSample * pixelSize;
 
-                if (ProbeKind == ProbeKind.Https && ShowHttpsPhases && samples[index].IsSuccess)
+                if (usePhases && samples[index].IsSuccess)
                 {
-                    var phases = new[]
+                    var phaseMetrics = new[]
                     {
-                        (HttpsColorMetric.Dns, samples[index].DnsMilliseconds),
-                        (HttpsColorMetric.Connect, samples[index].ConnectMilliseconds),
-                        (HttpsColorMetric.Tls, samples[index].TlsMilliseconds),
-                        (HttpsColorMetric.FirstByte, samples[index].FirstByteMilliseconds)
+                        HttpsColorMetric.Dns,
+                        HttpsColorMetric.Connect,
+                        HttpsColorMetric.Tls,
+                        HttpsColorMetric.FirstByte
                     };
 
-                    var stripHeight = pixelSize / 4.0;
-                    for (var phaseIndex = 0; phaseIndex < phases.Length; phaseIndex++)
+                    for (var phaseIndex = 0; phaseIndex < phaseMetrics.Length; phaseIndex++)
                     {
                         var color = ProbeColourMap.GetSampleColor(
                             samples[index],
                             ProbeKind,
-                            phases[phaseIndex].Item1,
+                            phaseMetrics[phaseIndex],
                             TimeoutMilliseconds,
                             IntervalMilliseconds,
                             ColourScale);
-                        context.DrawRectangle(GetBrush(color), null, new Rect(x, y + phaseIndex * stripHeight, pixelSize, stripHeight));
+                        context.DrawRectangle(GetBrush(color), null, new Rect(x, y + phaseIndex * pixelSize, pixelSize, pixelSize));
                     }
                 }
                 else
@@ -252,8 +258,8 @@ public sealed class ProbeHeatmapControl : FrameworkElement
             {
                 var lastIndex = samples.Length - 1;
                 var borderX = lastIndex % columns * pixelSize;
-                var borderY = lastIndex / columns * pixelSize;
-                context.DrawRectangle(null, CurrentBorderPen, new Rect(borderX, borderY, pixelSize, pixelSize));
+                var borderY = (lastIndex / columns) * rowsPerSample * pixelSize;
+                context.DrawRectangle(null, CurrentBorderPen, new Rect(borderX, borderY, pixelSize, rowsPerSample * pixelSize));
             }
         }
 
