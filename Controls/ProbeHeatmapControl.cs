@@ -10,7 +10,7 @@ public sealed class ProbeHeatmapControl : FrameworkElement
         nameof(PixelSize), typeof(int), typeof(ProbeHeatmapControl),
         new FrameworkPropertyMetadata(4, OnRenderingPropertyChanged));
 
-    private const int MinimumPixelSize = 2;
+    private const int MinimumPixelSize = 3;
     private const int MaximumPixelSize = 32;
     private readonly Dictionary<Color, SolidColorBrush> _brushes = new();
     private DrawingGroup? _drawing;

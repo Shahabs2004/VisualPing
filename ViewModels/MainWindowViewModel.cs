@@ -15,8 +15,8 @@ public sealed record LegendItem(string Label, Brush Swatch, bool ShowSwatch = tr
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     public static IReadOnlyList<int> Intervals { get; } = new[] { 200, 500, 1000, 2000, 5000, 10000 };
-    public static IReadOnlyList<int> Timeouts { get; } = new[] { 100, 200, 500, 1000, 2000, 5000 };
-    public static IReadOnlyList<int> PixelSizes { get; } = new[] { 2, 3, 4, 6, 8, 12 };
+    public static IReadOnlyList<int> Timeouts { get; } = new[] { 25, 50, 100, 200, 500, 1000, 2000, 5000 };
+    public static IReadOnlyList<int> PixelSizes { get; } = new[] { 3, 4, 6, 8, 12 };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
 
@@ -312,7 +312,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AutoStart = settings.AutoStart;
             ShowGrid = settings.ShowGrid;
             AlwaysOnTop = settings.AlwaysOnTop;
-            PixelSize = settings.PixelSize is >= 2 and <= 12 ? settings.PixelSize : 4;
+            PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             TcpHost = settings.TcpHost;
             TcpPort = settings.TcpPort is >= 1 and <= 65535 ? settings.TcpPort : 80;
