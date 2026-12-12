@@ -359,7 +359,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ClearHistory()
     {
         _probeMonitor.History.Clear();
+        _compareMonitor.History.Clear();
         HistoryVersion++;
+        CompareHistoryVersion++;
         CurrentValue = "-- ms";
         ConnectTime = "-- ms";
         DnsTime = "-- ms";
