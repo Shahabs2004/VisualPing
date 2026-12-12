@@ -27,9 +27,11 @@
             <TextBox Text="{Binding HttpsUrl, UpdateSourceTrigger=PropertyChanged}"
                      Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}"
                      Margin="0,0,0,8" />
-            <StackPanel Orientation="Horizontal" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
-                <TextBox Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" />
-                <TextBox Text="{Binding DnsServer, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" Margin="6,0,0,0" />
+            <StackPanel Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+                <TextBlock Text="Host to resolve" Margin="0,0,0,4" />
+                <TextBox Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+                <TextBlock Text="DNS server IP (blank = system resolver)" Margin="0,0,0,4" />
+                <TextBox Text="{Binding DnsServer, UpdateSourceTrigger=PropertyChanged}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Visibility="{Binding IsJitterProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
                 <TextBox Text="{Binding JitterHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" />
