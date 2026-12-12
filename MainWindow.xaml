@@ -79,7 +79,12 @@
                         CornerRadius="10"
                         ClipToBounds="True">
                     <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <controls:ProbeHeatmapControl x:Name="heatmap"
+                                                     Grid.Row="0"
                                                      History="{Binding History}"
                                                      RefreshTrigger="{Binding HistoryVersion}"
                                                      ShowGrid="{Binding ShowGrid}"
@@ -91,6 +96,22 @@
                                                      ColourScale="{Binding SelectedColourScale}"
                                                      ShowHttpsPhases="{Binding ShowHttpsPhases}"
                                                      AutomationProperties.Name="Probe heatmap" />
+                        <controls:ProbeHeatmapControl x:Name="compareHeatmap"
+                                                     Grid.Row="1"
+                                                     Height="180"
+                                                     Margin="0,8,0,0"
+                                                     History="{Binding CompareHistory}"
+                                                     RefreshTrigger="{Binding CompareHistoryVersion}"
+                                                     ShowGrid="{Binding ShowGrid}"
+                                                     TimeoutMilliseconds="{Binding TimeoutMilliseconds}"
+                                                     IntervalMilliseconds="{Binding IntervalMilliseconds}"
+                                                     ProbeKind="{Binding SelectedProbe}"
+                                                     HttpsMetric="{Binding SelectedHttpsMetric}"
+                                                     PixelSize="{Binding PixelSize}"
+                                                     ColourScale="{Binding SelectedColourScale}"
+                                                     ShowHttpsPhases="{Binding ShowHttpsPhases}"
+                                                     Visibility="{Binding IsCompareMode, Converter={StaticResource BoolToVisibility}}"
+                                                     AutomationProperties.Name="Compare heatmap" />
 
                         <Border x:Name="historyOverlay"
                                 HorizontalAlignment="Right"
@@ -373,6 +394,11 @@
                                       IsChecked="{Binding ShowGrid, Mode=TwoWay}" />
                             <CheckBox Content="Show HTTPS phases"
                                       IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}" />
+                            <CheckBox Content="Compare mode"
+                                      IsChecked="{Binding IsCompareMode, Mode=TwoWay}" />
+                            <TextBox Text="{Binding CompareAddress, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Second probe target" />
+
                             <CheckBox Content="Always on Top"
                                       IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" />
                         </StackPanel>

@@ -24,6 +24,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<ColourScale> ColourScales { get; } = Enum.GetValues<ColourScale>();
 
     private readonly IProbeMonitorService _probeMonitor;
+    private readonly IProbeMonitorService _compareMonitor;
+    private readonly IProbeTransport _transport;
     private readonly ISettingsService _settingsService;
     private readonly IApplicationService _applicationService;
     private readonly IUiDispatcher _dispatcher;
@@ -73,6 +75,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
     [ObservableProperty] private ColourScale _selectedColourScale = ColourScale.Default;
     [ObservableProperty] private bool _showHttpsPhases;
+    [ObservableProperty] private bool _isCompareMode;
+
+    partial void OnIsCompareModeChanged(bool value)
+    {
+        if (!_probeMonitor.IsRunning)
+            return;
+
+        if (value)
+        {
+            var request = new ProbeRequest
+            {
+                Kind = SelectedProbe,
+                Host = CompareAddress,
+                Url = CompareAddress,
+                Port = SelectedProbe == ProbeKind.Tcp ? TcpPort : JitterPort,
+                TimeoutMilliseconds = TimeoutMilliseconds,
+                IntervalMilliseconds = IntervalMilliseconds
+            };
+
+            if (ProbeRequest.TryValidate(request, out _))
+                _ = _compareMonitor.StartAsync(request);
+        }
+        else
+        {
+            _ = _compareMonitor.StopAsync();
+            _compareMonitor.History.Clear();
+            CompareHistoryVersion++;
+        }
+    }    [ObservableProperty] private string _compareAddress = "127.0.0.1";
+    [ObservableProperty] private long _compareHistoryVersion;
     [ObservableProperty] private string _tcpHost = "127.0.0.1";
     [ObservableProperty] private int _tcpPort = 80;
     [ObservableProperty] private string _httpsUrl = "https://example.com/";
@@ -83,12 +115,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public MainWindowViewModel(
         IProbeMonitorService probeMonitor,
+        IProbeTransport transport,
+        ILoggerFactory loggerFactory,
         ISettingsService settingsService,
         IApplicationService applicationService,
         IUiDispatcher dispatcher,
         ILogger<MainWindowViewModel> logger)
     {
         _probeMonitor = probeMonitor ?? throw new ArgumentNullException(nameof(probeMonitor));
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _compareMonitor = new ProbeMonitorService(new ProbeHistory(50000), _transport, loggerFactory.CreateLogger<ProbeMonitorService>());
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _applicationService = applicationService ?? throw new ArgumentNullException(nameof(applicationService));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
@@ -96,11 +132,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _probeMonitor.SampleReceived += OnSampleReceived;
         _probeMonitor.StateChanged += OnStateChanged;
+        _compareMonitor.SampleReceived += OnCompareSampleReceived;
         UpdateLegend();
         UpdateStatistics();
     }
 
     public IProbeHistory History => _probeMonitor.History;
+    public IProbeHistory CompareHistory => _compareMonitor.History;
 
     public ObservableCollection<LegendItem> LegendItems { get; } = new();
 
@@ -161,6 +199,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else
         {
             _probeMonitor.History.Clear();
+            _compareMonitor.History.Clear();
             CurrentValue = "-- ms";
             ConnectTime = "-- ms";
             DnsTime = "-- ms";
@@ -227,6 +266,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             await _probeMonitor.StartAsync(request);
+            if (IsCompareMode)
+            {
+                var compareRequest = request with { Host = CompareAddress, Url = CompareAddress };
+                await _compareMonitor.StartAsync(compareRequest);
+            }
             StatusMessage = $"Probing {request.Describe()}";
             HasStatusError = false;
         }
@@ -441,6 +485,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             await _probeMonitor.StopAsync();
+            await _compareMonitor.StopAsync();
         }
         catch (Exception exception)
         {
@@ -452,7 +497,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         await StopAsync();
         _probeMonitor.History.Clear();
+        _compareMonitor.History.Clear();
         HistoryVersion++;
+        CompareHistoryVersion++;
         CurrentValue = "-- ms";
         ConnectTime = "-- ms";
         DnsTime = "-- ms";
@@ -480,6 +527,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     : $"Probing {DescribeCurrentTarget()}".TrimEnd();
             UpdateExtraStatistics();
             UpdateStatistics();
+        });
+    }
+
+    private void OnCompareSampleReceived(object? sender, ProbeSample sample)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+                return;
+
+            CompareHistoryVersion++;
         });
     }
 
@@ -586,6 +644,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _probeMonitor.SampleReceived -= OnSampleReceived;
         _probeMonitor.StateChanged -= OnStateChanged;
+        _compareMonitor.SampleReceived -= OnCompareSampleReceived;
         _probeMonitor.StopAsync().GetAwaiter().GetResult();
+        _compareMonitor.StopAsync().GetAwaiter().GetResult();
+        _compareMonitor.Dispose();
     }
 }
