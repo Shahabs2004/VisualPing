@@ -413,6 +413,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         });
     }
 
+    public string CurrentProbeTarget => DescribeCurrentTarget();
+
     private string DescribeCurrentTarget() => SelectedProbe switch
     {
         ProbeKind.Ping => Address.Trim(),

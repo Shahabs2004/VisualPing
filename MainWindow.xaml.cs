@@ -22,6 +22,7 @@ public partial class MainWindow : Window
         heatmap.MouseMove += PingGraph_MouseMove;
         heatmap.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
         UpdateLayout(Width);
+        UpdateTitle();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs eventArguments)
@@ -36,14 +37,21 @@ public partial class MainWindow : Window
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs eventArguments)
     {
-        if (eventArguments.PropertyName != nameof(MainWindowViewModel.IsPureDisplay))
-            return;
+        if (eventArguments.PropertyName == nameof(MainWindowViewModel.IsPureDisplay))
+        {
+            _isDragCandidate = false;
+            if (heatmap.IsMouseCaptured)
+                heatmap.ReleaseMouseCapture();
+            UpdateLayout(Width);
+        }
+        UpdateTitle();
+    }
 
-        _isDragCandidate = false;
-        if (heatmap.IsMouseCaptured)
-            heatmap.ReleaseMouseCapture();
-
-        UpdateLayout(Width);
+    private void UpdateTitle()
+    {
+        Title = _viewModel.IsPureDisplay
+            ? $"Visual Ping Monitor - {_viewModel.CurrentProbeTarget}"
+            : "Visual Ping Monitor";
     }
 
     private void PingGraph_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
