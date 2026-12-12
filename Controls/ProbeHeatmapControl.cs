@@ -20,6 +20,12 @@ public sealed class ProbeHeatmapControl : FrameworkElement
     private const int MaximumPixelSize = 32;
     private readonly Dictionary<Color, SolidColorBrush> _brushes = new();
     private DrawingGroup? _drawing;
+
+    protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters)
+        => new PointHitTestResult(this, hitTestParameters.HitPoint);
+
+    protected override GeometryHitTestResult? HitTestCore(GeometryHitTestParameters hitTestParameters)
+        => new GeometryHitTestResult(this, IntersectionDetail.FullyContains);
     private double _renderedWidth;
     private double _renderedHeight;
 
