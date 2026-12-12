@@ -54,7 +54,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _packetLoss = "0%";
     [ObservableProperty] private string _duration = "00:00";
     [ObservableProperty] private string _sampleCount = "--";
-    [ObservableProperty] private string _historySummary = string.Empty;
     [ObservableProperty] private long _historyVersion;
     [ObservableProperty] private string _statusMessage = "Ready";
     [ObservableProperty] private bool _hasStatusError;
@@ -612,7 +611,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 extraChart.Dispose();
             }
 
-            int NormalizeCapacity(int capacity) => capacity is >= 100 and <= 50000 ? capacity : HistoryCapacity;
+            int NormalizeCapacity(int capacity) => capacity is >= 100 and <= 50000 ? capacity : (settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : 50000);
 
             if (PrimaryChart is { } primary)
             {
@@ -905,7 +904,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Duration = statistics.Duration.TotalHours >= 1
             ? statistics.Duration.ToString(@"hh\:mm\:ss")
             : statistics.Duration.ToString(@"mm\:ss");
-        HistorySummary = $"{statistics.Count:N0} / {statistics.Capacity:N0} samples in memory";
     }
 
     private void UpdateExtraStatistics()
