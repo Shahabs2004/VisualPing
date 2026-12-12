@@ -440,6 +440,10 @@
                             Margin="0,0,8,0" />
                     <Button Content="Clear"
                             Command="{Binding ClearHistoryCommand}"
+                            Style="{StaticResource SecondaryButton}"
+                            Margin="0,0,8,0" />
+                    <Button Content="Export CSV"
+                            Command="{Binding ExportHistoryCommand}"
                             Style="{StaticResource SecondaryButton}" />
                 </WrapPanel>
             </StackPanel>

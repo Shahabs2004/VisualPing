@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Net.NetworkInformation;
 using System.Windows.Media;
 using Microsoft.Extensions.Logging;
@@ -234,6 +235,65 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ResizeHistory(capacity);
         StatusMessage = $"History capacity set to {capacity:N0} samples.";
         HasStatusError = false;
+    }
+
+    [RelayCommand]
+    private async Task ExportHistoryAsync()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+            FileName = "visualping-history.csv"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            await using var writer = new StreamWriter(dialog.FileName);
+            await writer.WriteLineAsync("Timestamp,Kind,Success,LatencyMs,DnsMs,ConnectMs,TlsMs,FirstByteMs,AddressCount,StatusCode,Error");
+
+            foreach (var sample in _probeMonitor.History)
+            {
+                await writer.WriteLineAsync(string.Join(",", new[]
+                {
+                    sample.Timestamp.ToString("o"),
+                    sample.Kind.ToString(),
+                    sample.IsSuccess.ToString(),
+                    FormatCsv(sample.LatencyMilliseconds),
+                    FormatCsv(sample.DnsMilliseconds),
+                    FormatCsv(sample.ConnectMilliseconds),
+                    FormatCsv(sample.TlsMilliseconds),
+                    FormatCsv(sample.FirstByteMilliseconds),
+                    sample.AddressCount?.ToString() ?? string.Empty,
+                    sample.StatusCode?.ToString() ?? string.Empty,
+                    CsvEscape(sample.Error)
+                }));
+            }
+
+            StatusMessage = $"Exported {_probeMonitor.History.Count} samples to {dialog.FileName}.";
+            HasStatusError = false;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to export history.");
+            StatusMessage = "History could not be exported.";
+            HasStatusError = true;
+        }
+    }
+
+    private static string FormatCsv(double? value) => value.HasValue ? value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
+    private static string CsvEscape(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
+            return $"\"{value.Replace("\"", "\"\"")}\"";
+
+        return value;
     }
 
     [RelayCommand]
