@@ -189,6 +189,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             foreach (var chart in Charts)
             {
                 chart.Monitor.History.Clear();
+                chart.StatusMessage = "Ready";
+                chart.HasError = false;
                 chart.HistoryVersion++;
             }
             CurrentValue = "-- ms";
@@ -328,6 +330,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         chart.Monitor.History.Clear();
         chart.HistoryVersion++;
+        chart.StatusMessage = "Ready";
+        chart.HasError = false;
         if (chart == PrimaryChart)
         {
             CurrentValue = "-- ms";
@@ -405,6 +409,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             chart.Monitor.History.Clear();
             chart.HistoryVersion++;
+            chart.StatusMessage = "Ready";
+            chart.HasError = false;
         }
         CurrentValue = "-- ms";
         ConnectTime = "-- ms";
@@ -447,27 +453,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             await using var writer = new StreamWriter(dialog.FileName);
-            await writer.WriteLineAsync("Timestamp,Kind,Success,LatencyMs,DnsMs,ConnectMs,TlsMs,FirstByteMs,AddressCount,StatusCode,Error");
+            await writer.WriteLineAsync("Chart,Target,Timestamp,Kind,Success,LatencyMs,DnsMs,ConnectMs,TlsMs,FirstByteMs,AddressCount,StatusCode,Error");
 
-            foreach (var sample in _probeMonitor.History)
+            var exportedCount = 0;
+            for (var chartIndex = 0; chartIndex < Charts.Count; chartIndex++)
             {
-                await writer.WriteLineAsync(string.Join(",", new[]
+                var chart = Charts[chartIndex];
+                foreach (var sample in chart.Monitor.History)
                 {
-                    sample.Timestamp.ToString("o"),
-                    sample.Kind.ToString(),
-                    sample.IsSuccess.ToString(),
-                    FormatCsv(sample.LatencyMilliseconds),
-                    FormatCsv(sample.DnsMilliseconds),
-                    FormatCsv(sample.ConnectMilliseconds),
-                    FormatCsv(sample.TlsMilliseconds),
-                    FormatCsv(sample.FirstByteMilliseconds),
-                    sample.AddressCount?.ToString() ?? string.Empty,
-                    sample.StatusCode?.ToString() ?? string.Empty,
-                    CsvEscape(sample.Error)
-                }));
+                    await writer.WriteLineAsync(string.Join(",", new[]
+                    {
+                        (chartIndex + 1).ToString(),
+                        CsvEscape(chart.Target),
+                        sample.Timestamp.ToString("o"),
+                        sample.Kind.ToString(),
+                        sample.IsSuccess.ToString(),
+                        FormatCsv(sample.LatencyMilliseconds),
+                        FormatCsv(sample.DnsMilliseconds),
+                        FormatCsv(sample.ConnectMilliseconds),
+                        FormatCsv(sample.TlsMilliseconds),
+                        FormatCsv(sample.FirstByteMilliseconds),
+                        sample.AddressCount?.ToString() ?? string.Empty,
+                        sample.StatusCode?.ToString() ?? string.Empty,
+                        CsvEscape(sample.Error)
+                    }));
+                    exportedCount++;
+                }
             }
 
-            StatusMessage = $"Exported {_probeMonitor.History.Count} samples to {dialog.FileName}.";
+            StatusMessage = $"Exported {exportedCount} samples from {Charts.Count} charts to {dialog.FileName}.";
             HasStatusError = false;
         }
         catch (Exception exception)
@@ -516,7 +530,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             DnsHost = primary?.DnsHost ?? "example.com",
             DnsServer = primary?.DnsServer ?? string.Empty,
             JitterHost = primary?.JitterHost ?? "127.0.0.1",
-            JitterPort = primary?.JitterPort ?? 5060
+            JitterPort = primary?.JitterPort ?? 5060,
+            Charts = Charts.Select(chart => new ChartSettings
+            {
+                ProbeKind = chart.SelectedProbe,
+                Address = chart.Address,
+                TcpHost = chart.TcpHost,
+                TcpPort = chart.TcpPort,
+                HttpsUrl = chart.HttpsUrl,
+                DnsHost = chart.DnsHost,
+                DnsServer = chart.DnsServer,
+                JitterHost = chart.JitterHost,
+                JitterPort = chart.JitterPort,
+                HistoryCapacity = chart.Monitor.History.Capacity,
+                ShowHttpsPhases = chart.ShowHttpsPhases
+            }).ToList()
         };
 
         try
@@ -545,12 +573,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (settings is null)
                 return;
 
-            if (_probeMonitor.IsRunning)
-                await _probeMonitor.StopAsync();
+            await StopAllAsync();
 
             IntervalMilliseconds = Intervals.Contains(settings.IntervalMilliseconds) ? settings.IntervalMilliseconds : 1000;
             TimeoutMilliseconds = Timeouts.Contains(settings.TimeoutMilliseconds) ? settings.TimeoutMilliseconds : 1000;
-            ResizeHistory(settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : HistoryCapacity);
             AutoStart = settings.AutoStart;
             ShowGrid = settings.ShowGrid;
             AlwaysOnTop = settings.AlwaysOnTop;
@@ -558,21 +584,81 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
-            if (PrimaryChart is { } primaryForPhases)
-                primaryForPhases.ShowHttpsPhases = settings.ShowHttpsPhases;
+
+            var loadedCharts = settings.Charts is { Count: > 0 }
+                ? settings.Charts
+                : new List<ChartSettings>
+                {
+                    new ChartSettings
+                    {
+                        ProbeKind = settings.LastProbe,
+                        Address = settings.Address,
+                        TcpHost = settings.TcpHost,
+                        TcpPort = settings.TcpPort,
+                        HttpsUrl = settings.HttpsUrl,
+                        DnsHost = settings.DnsHost,
+                        DnsServer = settings.DnsServer,
+                        JitterHost = settings.JitterHost,
+                        JitterPort = settings.JitterPort,
+                        HistoryCapacity = settings.HistoryCapacity,
+                        ShowHttpsPhases = settings.ShowHttpsPhases
+                    }
+                };
+
+            while (Charts.Count > 1)
+            {
+                var extraChart = Charts[Charts.Count - 1];
+                Charts.RemoveAt(Charts.Count - 1);
+                extraChart.Dispose();
+            }
+
+            int NormalizeCapacity(int capacity) => capacity is >= 100 and <= 50000 ? capacity : HistoryCapacity;
 
             if (PrimaryChart is { } primary)
             {
-                primary.Address = string.IsNullOrWhiteSpace(settings.Address) ? "127.0.0.1" : settings.Address.Trim();
-                primary.TcpHost = string.IsNullOrWhiteSpace(settings.TcpHost) ? "127.0.0.1" : settings.TcpHost.Trim();
-                primary.TcpPort = settings.TcpPort is >= 1 and <= 65535 ? settings.TcpPort : 80;
-                primary.HttpsUrl = string.IsNullOrWhiteSpace(settings.HttpsUrl) ? "https://example.com/" : settings.HttpsUrl;
-                primary.DnsHost = string.IsNullOrWhiteSpace(settings.DnsHost) ? "example.com" : settings.DnsHost;
-                primary.DnsServer = settings.DnsServer ?? string.Empty;
-                primary.JitterHost = string.IsNullOrWhiteSpace(settings.JitterHost) ? "127.0.0.1" : settings.JitterHost;
-                primary.JitterPort = settings.JitterPort is >= 1 and <= 65535 ? settings.JitterPort : 5060;
-                primary.SelectedProbe = Enum.IsDefined(settings.LastProbe) ? settings.LastProbe : ProbeKind.Ping;
+                var primarySettings = loadedCharts[0];
+                var primaryCapacity = NormalizeCapacity(primarySettings.HistoryCapacity);
+                primary.Monitor.History.Resize(primaryCapacity);
+                primary.HistoryCapacityText = primaryCapacity.ToString();
+                primary.Address = string.IsNullOrWhiteSpace(primarySettings.Address) ? "127.0.0.1" : primarySettings.Address.Trim();
+                primary.TcpHost = string.IsNullOrWhiteSpace(primarySettings.TcpHost) ? "127.0.0.1" : primarySettings.TcpHost.Trim();
+                primary.TcpPort = primarySettings.TcpPort is >= 1 and <= 65535 ? primarySettings.TcpPort : 80;
+                primary.HttpsUrl = string.IsNullOrWhiteSpace(primarySettings.HttpsUrl) ? "https://example.com/" : primarySettings.HttpsUrl;
+                primary.DnsHost = string.IsNullOrWhiteSpace(primarySettings.DnsHost) ? "example.com" : primarySettings.DnsHost;
+                primary.DnsServer = primarySettings.DnsServer ?? string.Empty;
+                primary.JitterHost = string.IsNullOrWhiteSpace(primarySettings.JitterHost) ? "127.0.0.1" : primarySettings.JitterHost;
+                primary.JitterPort = primarySettings.JitterPort is >= 1 and <= 65535 ? primarySettings.JitterPort : 5060;
+                primary.ShowHttpsPhases = primarySettings.ShowHttpsPhases;
+                primary.SelectedProbe = Enum.IsDefined(primarySettings.ProbeKind) ? primarySettings.ProbeKind : ProbeKind.Ping;
             }
+
+            for (var i = 1; i < loadedCharts.Count; i++)
+            {
+                var chartSettings = loadedCharts[i];
+                var capacity = NormalizeCapacity(chartSettings.HistoryCapacity);
+                var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+                var chart = new ProbeChart(monitor, string.Empty)
+                {
+                    IsRemovable = true
+                };
+                chart.Address = string.IsNullOrWhiteSpace(chartSettings.Address) ? "127.0.0.1" : chartSettings.Address.Trim();
+                chart.TcpHost = string.IsNullOrWhiteSpace(chartSettings.TcpHost) ? "127.0.0.1" : chartSettings.TcpHost.Trim();
+                chart.TcpPort = chartSettings.TcpPort is >= 1 and <= 65535 ? chartSettings.TcpPort : 80;
+                chart.HttpsUrl = string.IsNullOrWhiteSpace(chartSettings.HttpsUrl) ? "https://example.com/" : chartSettings.HttpsUrl;
+                chart.DnsHost = string.IsNullOrWhiteSpace(chartSettings.DnsHost) ? "example.com" : chartSettings.DnsHost;
+                chart.DnsServer = chartSettings.DnsServer ?? string.Empty;
+                chart.JitterHost = string.IsNullOrWhiteSpace(chartSettings.JitterHost) ? "127.0.0.1" : chartSettings.JitterHost;
+                chart.JitterPort = chartSettings.JitterPort is >= 1 and <= 65535 ? chartSettings.JitterPort : 5060;
+                chart.HistoryCapacityText = capacity.ToString();
+                chart.ShowHttpsPhases = chartSettings.ShowHttpsPhases;
+                chart.SelectedProbe = Enum.IsDefined(chartSettings.ProbeKind) ? chartSettings.ProbeKind : ProbeKind.Ping;
+                monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
+                WireChart(chart);
+                Charts.Add(chart);
+            }
+
+            HistoryCapacity = settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : HistoryCapacity;
+            HistoryCapacityText = HistoryCapacity.ToString();
 
             StatusMessage = "Settings loaded.";
             HasStatusError = false;
@@ -604,12 +690,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         chart.JitterPort = 0;
         chart.Target = string.Empty;
 
-        monitor.SampleReceived += (_, _) => _dispatcher.Invoke(() => chart.HistoryVersion++);
-        monitor.StateChanged += (_, _) => _dispatcher.Invoke(() =>
-        {
-            if (_disposed) return;
-            chart.IsRunning = chart.Monitor.IsRunning;
-        });
+        WireChart(chart);
         Charts.Add(chart);
     }
 
@@ -636,6 +717,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Owner = System.Windows.Application.Current.MainWindow
         };
         window.ShowDialog();
+    }
+
+    private void WireChart(ProbeChart chart)
+    {
+        chart.Monitor.SampleReceived += (_, sample) => _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+                return;
+            chart.HistoryVersion++;
+            var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
+            chart.HasError = !sample.IsSuccess || thresholdExceeded;
+            chart.StatusMessage = !sample.IsSuccess
+                ? $"{sample.Error}".Trim()
+                : thresholdExceeded
+                    ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
+                    : "OK";
+        });
+        chart.Monitor.StateChanged += (_, _) => _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+                return;
+            chart.IsRunning = chart.Monitor.IsRunning;
+        });
     }
 
     private void SortCharts()
@@ -677,7 +781,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         await StopAsync();
         foreach (var chart in Charts)
+        {
             chart.Monitor.History.Clear();
+            chart.StatusMessage = "Ready";
+            chart.HasError = false;
+        }
         foreach (var chart in Charts)
             chart.HistoryVersion++;
         CurrentValue = "-- ms";
@@ -697,14 +805,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
 
             if (PrimaryChart is { } primaryChart)
+            {
                 primaryChart.HistoryVersion++;
+                var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
+                primaryChart.HasError = !sample.IsSuccess || thresholdExceeded;
+                primaryChart.StatusMessage = !sample.IsSuccess
+                    ? $"{sample.Error}".Trim()
+                    : thresholdExceeded
+                        ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
+                        : "OK";
+            }
 
             CurrentValue = FormatCurrentValue(sample);
-            var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
-            HasStatusError = !sample.IsSuccess || thresholdExceeded;
+            var globalThresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
+            HasStatusError = !sample.IsSuccess || globalThresholdExceeded;
             StatusMessage = !sample.IsSuccess
                 ? $"{CurrentValue} {sample.Error}".Trim()
-                : thresholdExceeded
+                : globalThresholdExceeded
                     ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
                     : $"Probing {DescribeCurrentTarget()}".TrimEnd();
             UpdateExtraStatistics();

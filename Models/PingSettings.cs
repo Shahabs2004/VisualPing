@@ -23,4 +23,6 @@ public sealed class PingSettings
     public string DnsServer { get; set; } = string.Empty;
     public string JitterHost { get; set; } = "127.0.0.1";
     public int JitterPort { get; set; } = 5060;
+
+    public List<ChartSettings> Charts { get; set; } = new();
 }

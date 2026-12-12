@@ -53,6 +53,22 @@
                         Margin="8,0,0,0" />
             </Grid>
 
+            <TextBlock Text="{Binding SettingsStatus}" Margin="0,8,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="#16A34A" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasSettingsError}" Value="True">
+                                <Setter Property="Foreground" Value="#DC2626" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SettingsStatus}" Value="">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
             <CheckBox Content="Show HTTPS phases"
                       IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}"
                       Margin="0,8,0,0" />

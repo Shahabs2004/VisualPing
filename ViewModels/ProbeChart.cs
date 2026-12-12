@@ -34,7 +34,15 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
 
     [ObservableProperty] private string _historyCapacityText = "50000";
 
+    [ObservableProperty] private string _settingsStatus = string.Empty;
+
+    [ObservableProperty] private bool _hasSettingsError;
+
     [ObservableProperty] private string _sampleSummary = string.Empty;
+
+    [ObservableProperty] private string _statusMessage = "Ready";
+
+    [ObservableProperty] private bool _hasError;
 
     [ObservableProperty] private bool _isRemovable = true;
 
@@ -60,11 +68,17 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
     private void ApplyHistoryCapacity(string? text)
     {
         if (!int.TryParse(text?.Trim(), out var capacity) || capacity is < 100 or > 50000)
+        {
+            SettingsStatus = "Memory capacity must be between 100 and 50,000.";
+            HasSettingsError = true;
             return;
+        }
 
         Monitor.History.Resize(capacity);
         HistoryCapacityText = capacity.ToString();
         HistoryVersion++;
+        SettingsStatus = "Memory capacity updated.";
+        HasSettingsError = false;
     }
 
     partial void OnHistoryVersionChanged(long value) => RefreshSampleSummary();

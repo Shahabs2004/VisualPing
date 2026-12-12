@@ -132,6 +132,20 @@
                                                                    Foreground="#CBD5E1"
                                                                    FontSize="11"
                                                                    Margin="0,2,0,0" />
+                                                        <TextBlock Text="{Binding StatusMessage}"
+                                                                   FontSize="11"
+                                                                   Margin="0,2,0,0">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="#4ADE80" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#F87171" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                         <StackPanel Orientation="Horizontal">
