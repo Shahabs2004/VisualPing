@@ -25,7 +25,8 @@ public sealed class SettingsXmlTests
             DnsHost = "example.com",
             DnsServer = "127.0.0.4",
             JitterHost = "127.0.0.5",
-            JitterPort = 5060
+            JitterPort = 5060,
+            PixelSize = 6
         };
 
         var loaded = SettingsXml.Deserialize(SettingsXml.Serialize(settings));
@@ -46,6 +47,7 @@ public sealed class SettingsXmlTests
         Assert.Equal(settings.DnsServer, loaded.DnsServer);
         Assert.Equal(settings.JitterHost, loaded.JitterHost);
         Assert.Equal(settings.JitterPort, loaded.JitterPort);
+        Assert.Equal(settings.PixelSize, loaded.PixelSize);
     }
 
     [Fact]
@@ -74,6 +76,7 @@ public sealed class SettingsXmlTests
         Assert.Equal(80, loaded.TcpPort);
         Assert.Equal(5060, loaded.JitterPort);
         Assert.Equal(string.Empty, loaded.DnsServer);
+        Assert.Equal(4, loaded.PixelSize);
     }
 
     [Fact]

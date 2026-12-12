@@ -9,6 +9,7 @@ public sealed class PingSettings
     public bool AutoStart { get; set; }
     public bool ShowGrid { get; set; } = true;
     public bool AlwaysOnTop { get; set; }
+    public int PixelSize { get; set; } = 4;
 
     public ProbeKind LastProbe { get; set; } = ProbeKind.Ping;
     public HttpsColorMetric HttpsColorMetric { get; set; } = HttpsColorMetric.Total;

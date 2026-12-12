@@ -84,7 +84,8 @@
                                                      TimeoutMilliseconds="{Binding TimeoutMilliseconds}"
                                                      IntervalMilliseconds="{Binding IntervalMilliseconds}"
                                                      ProbeKind="{Binding SelectedProbe}"
-                                                     HttpsMetric="{Binding SelectedHttpsMetric}" />
+                                                     HttpsMetric="{Binding SelectedHttpsMetric}"
+                                                     PixelSize="{Binding PixelSize}" />
 
                         <Border x:Name="historyOverlay"
                                 HorizontalAlignment="Right"
@@ -314,6 +315,21 @@
                                         CommandParameter="{Binding Text, ElementName=historyCapacityInput}"
                                         Style="{StaticResource SecondaryButton}"
                                         Margin="8,0,0,0" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Pixel Size"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.PixelSizes}"
+                                          SelectedValue="{Binding PixelSize, Mode=TwoWay}"
+                                          AutomationProperties.Name="Pixel size" />
                             </Grid>
 
                             <CheckBox Content="Auto-start on launch"

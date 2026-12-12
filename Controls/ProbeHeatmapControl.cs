@@ -6,8 +6,12 @@ namespace VisualPing.Controls;
 
 public sealed class ProbeHeatmapControl : FrameworkElement
 {
-    private const double PixelSize = 4;
-    private const double GridSpacing = 4;
+    public static readonly DependencyProperty PixelSizeProperty = DependencyProperty.Register(
+        nameof(PixelSize), typeof(int), typeof(ProbeHeatmapControl),
+        new FrameworkPropertyMetadata(4, OnRenderingPropertyChanged));
+
+    private const int MinimumPixelSize = 2;
+    private const int MaximumPixelSize = 32;
     private readonly Dictionary<Color, SolidColorBrush> _brushes = new();
     private DrawingGroup? _drawing;
     private double _renderedWidth;
@@ -15,6 +19,7 @@ public sealed class ProbeHeatmapControl : FrameworkElement
 
     private static readonly SolidColorBrush BackgroundBrush = CreateBrush(Colors.Black);
     private static readonly Pen GridPen = CreateGridPen();
+    private static readonly Pen CurrentBorderPen = CreateCurrentBorderPen();
 
     public static readonly DependencyProperty HistoryProperty = DependencyProperty.Register(
         nameof(History), typeof(IProbeHistory), typeof(ProbeHeatmapControl),
@@ -86,6 +91,12 @@ public sealed class ProbeHeatmapControl : FrameworkElement
         set => SetValue(HttpsMetricProperty, value);
     }
 
+    public int PixelSize
+    {
+        get => (int)GetValue(PixelSizeProperty);
+        set => SetValue(PixelSizeProperty, value);
+    }
+
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
@@ -109,11 +120,13 @@ public sealed class ProbeHeatmapControl : FrameworkElement
             var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
             context.DrawRectangle(BackgroundBrush, null, bounds);
 
+            var gridSpacing = Math.Clamp(PixelSize, MinimumPixelSize, MaximumPixelSize);
             if (ShowGrid && bounds.Width > 0 && bounds.Height > 0)
-                context.DrawGeometry(null, GridPen, BuildGridGeometry(bounds));
+                context.DrawGeometry(null, GridPen, BuildGridGeometry(bounds, gridSpacing));
 
-            var columns = (int)Math.Floor(bounds.Width / PixelSize);
-            var rows = (int)Math.Floor(bounds.Height / PixelSize);
+            var pixelSize = Math.Clamp(PixelSize, MinimumPixelSize, MaximumPixelSize);
+            var columns = (int)Math.Floor(bounds.Width / pixelSize);
+            var rows = (int)Math.Floor(bounds.Height / pixelSize);
 
             if (columns <= 0 || rows <= 0)
                 return Finish(drawing);
@@ -123,8 +136,8 @@ public sealed class ProbeHeatmapControl : FrameworkElement
 
             for (var index = 0; index < samples.Length; index++)
             {
-                var x = index % columns * PixelSize;
-                var y = index / columns * PixelSize;
+                var x = index % columns * pixelSize;
+                var y = index / columns * pixelSize;
                 var color = ProbeColourMap.GetSampleColor(
                     samples[index],
                     ProbeKind,
@@ -132,7 +145,15 @@ public sealed class ProbeHeatmapControl : FrameworkElement
                     TimeoutMilliseconds,
                     IntervalMilliseconds);
 
-                context.DrawRectangle(GetBrush(color), null, new Rect(x, y, PixelSize, PixelSize));
+                context.DrawRectangle(GetBrush(color), null, new Rect(x, y, pixelSize, pixelSize));
+            }
+
+            if (samples.Length > 0)
+            {
+                var lastIndex = samples.Length - 1;
+                var borderX = lastIndex % columns * pixelSize;
+                var borderY = lastIndex / columns * pixelSize;
+                context.DrawRectangle(null, CurrentBorderPen, new Rect(borderX, borderY, pixelSize, pixelSize));
             }
         }
 
@@ -145,19 +166,19 @@ public sealed class ProbeHeatmapControl : FrameworkElement
         return drawing;
     }
 
-    private StreamGeometry BuildGridGeometry(Rect bounds)
+    private StreamGeometry BuildGridGeometry(Rect bounds, double spacing)
     {
         var geometry = new StreamGeometry();
 
         using (var context = geometry.Open())
         {
-            for (var x = 0.0; x < bounds.Width; x += GridSpacing)
+            for (var x = 0.0; x < bounds.Width; x += spacing)
             {
                 context.BeginFigure(new Point(x, 0), false, false);
                 context.LineTo(new Point(x, bounds.Height), true, false);
             }
 
-            for (var y = 0.0; y < bounds.Height; y += GridSpacing)
+            for (var y = 0.0; y < bounds.Height; y += spacing)
             {
                 context.BeginFigure(new Point(0, y), false, false);
                 context.LineTo(new Point(bounds.Width, y), true, false);
@@ -189,6 +210,13 @@ public sealed class ProbeHeatmapControl : FrameworkElement
     private static Pen CreateGridPen()
     {
         var pen = new Pen(CreateBrush(Color.FromArgb(40, 255, 255, 255)), 1);
+        pen.Freeze();
+        return pen;
+    }
+
+    private static Pen CreateCurrentBorderPen()
+    {
+        var pen = new Pen(CreateBrush(Colors.White), 1.5);
         pen.Freeze();
         return pen;
     }

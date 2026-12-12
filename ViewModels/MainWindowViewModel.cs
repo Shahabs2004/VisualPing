@@ -16,6 +16,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     public static IReadOnlyList<int> Intervals { get; } = new[] { 200, 500, 1000, 2000, 5000, 10000 };
     public static IReadOnlyList<int> Timeouts { get; } = new[] { 100, 200, 500, 1000, 2000, 5000 };
+    public static IReadOnlyList<int> PixelSizes { get; } = new[] { 2, 3, 4, 6, 8, 12 };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
 
@@ -31,6 +32,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _timeoutMilliseconds = 1000;
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _showGrid = true;
+    [ObservableProperty] private int _pixelSize = 4;
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private bool _isPureDisplay;
     [ObservableProperty] private int _historyCapacity = 50000;
@@ -172,6 +174,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         UpdateLegend();
     }
 
+    partial void OnPixelSizeChanged(int value)
+    {
+        HistoryVersion++;
+    }
+
     [RelayCommand]
     private void TogglePureDisplay() => IsPureDisplay = !IsPureDisplay;
 
@@ -257,6 +264,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AutoStart = AutoStart,
             ShowGrid = ShowGrid,
             AlwaysOnTop = AlwaysOnTop,
+            PixelSize = PixelSize,
             LastProbe = SelectedProbe,
             HttpsColorMetric = SelectedHttpsMetric,
             TcpHost = TcpHost,
@@ -304,6 +312,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AutoStart = settings.AutoStart;
             ShowGrid = settings.ShowGrid;
             AlwaysOnTop = settings.AlwaysOnTop;
+            PixelSize = settings.PixelSize is >= 2 and <= 12 ? settings.PixelSize : 4;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             TcpHost = settings.TcpHost;
             TcpPort = settings.TcpPort is >= 1 and <= 65535 ? settings.TcpPort : 80;
