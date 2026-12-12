@@ -1,0 +1,47 @@
+<Window x:Class="VisualPing.ProbeSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:viewModels="clr-namespace:VisualPing.ViewModels"
+        Title="Probe Settings"
+        Width="360"
+        Height="300"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Probe kind" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{x:Static viewModels:MainWindowViewModel.Probes}"
+                      SelectedItem="{Binding SelectedProbe, Mode=TwoWay}"
+                      Margin="0,0,0,8" />
+            <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding IsPingProbe, Converter={StaticResource BoolToVisibility}}"
+                     Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal" Visibility="{Binding IsTcpProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+                <TextBox Text="{Binding TcpHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" />
+                <TextBox Text="{Binding TcpPort, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="6,0,0,0" />
+            </StackPanel>
+            <TextBox Text="{Binding HttpsUrl, UpdateSourceTrigger=PropertyChanged}"
+                     Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}"
+                     Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+                <TextBox Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" />
+                <TextBox Text="{Binding DnsServer, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" Margin="6,0,0,0" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Visibility="{Binding IsJitterProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+                <TextBox Text="{Binding JitterHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" />
+                <TextBox Text="{Binding JitterPort, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="6,0,0,0" />
+            </StackPanel>
+            <CheckBox Content="Show HTTPS phases"
+                      IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}"
+                      Margin="0,8,0,0" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+            <Button Content="OK" Width="72" Margin="0,0,8,0" Click="Ok_Click" IsDefault="True" />
+            <Button Content="Cancel" Width="72" Click="Cancel_Click" IsCancel="True" />
+        </StackPanel>
+    </Grid>
+</Window>

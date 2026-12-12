@@ -241,7 +241,10 @@ public sealed class ProbeHeatmapControl : FrameworkElement
             var rows = (int)Math.Floor(bounds.Height / pixelSize);
 
             if (columns <= 0 || rows <= 0)
+            {
+                context.Close();
                 return Finish(drawing);
+            }
 
             var usePhases = ProbeKind == ProbeKind.Https && ShowHttpsPhases;
             var rowsPerSample = usePhases ? 4 : 1;
