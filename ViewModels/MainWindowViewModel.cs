@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Windows.Media;
+using Brush = System.Windows.Media.Brush;
 using Microsoft.Extensions.Logging;
 using VisualPing.Controls;
 using VisualPing.Models;
@@ -20,6 +21,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<int> PixelSizes { get; } = new[] { 3, 4, 6, 8, 12 };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
+    public static IReadOnlyList<ColourScale> ColourScales { get; } = Enum.GetValues<ColourScale>();
 
     private readonly IProbeMonitorService _probeMonitor;
     private readonly ISettingsService _settingsService;
@@ -34,6 +36,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _showGrid = true;
     [ObservableProperty] private int _pixelSize = 4;
+    [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private bool _isPureDisplay;
     [ObservableProperty] private int _historyCapacity = 50000;
@@ -68,6 +71,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private ProbeKind _selectedProbe = ProbeKind.Ping;
 
     [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
+    [ObservableProperty] private ColourScale _selectedColourScale = ColourScale.Default;
+    [ObservableProperty] private bool _showHttpsPhases;
     [ObservableProperty] private string _tcpHost = "127.0.0.1";
     [ObservableProperty] private int _tcpPort = 80;
     [ObservableProperty] private string _httpsUrl = "https://example.com/";
@@ -173,6 +178,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         HistoryVersion++;
         UpdateLegend();
+    }
+
+    partial void OnSelectedColourScaleChanged(ColourScale value)
+    {
+        HistoryVersion++;
+        UpdateLegend();
+    }
+
+    partial void OnShowHttpsPhasesChanged(bool value)
+    {
+        HistoryVersion++;
     }
 
     partial void OnPixelSizeChanged(int value)
@@ -325,8 +341,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowGrid = ShowGrid,
             AlwaysOnTop = AlwaysOnTop,
             PixelSize = PixelSize,
+            LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
             LastProbe = SelectedProbe,
             HttpsColorMetric = SelectedHttpsMetric,
+            ColourScale = SelectedColourScale,
+            ShowHttpsPhases = ShowHttpsPhases,
             TcpHost = TcpHost,
             TcpPort = TcpPort,
             HttpsUrl = HttpsUrl,
@@ -373,7 +392,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowGrid = settings.ShowGrid;
             AlwaysOnTop = settings.AlwaysOnTop;
             PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4;
+            LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
             SelectedHttpsMetric = settings.HttpsColorMetric;
+            SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
+            ShowHttpsPhases = settings.ShowHttpsPhases;
             TcpHost = settings.TcpHost;
             TcpPort = settings.TcpPort is >= 1 and <= 65535 ? settings.TcpPort : 80;
             HttpsUrl = string.IsNullOrWhiteSpace(settings.HttpsUrl) ? "https://example.com/" : settings.HttpsUrl;
@@ -449,10 +471,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             HistoryVersion++;
             CurrentValue = FormatCurrentValue(sample);
-            HasStatusError = !sample.IsSuccess;
-            StatusMessage = sample.IsSuccess
-                ? $"Probing {DescribeCurrentTarget()}".TrimEnd()
-                : $"{CurrentValue} {sample.Error}".Trim();
+            var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
+            HasStatusError = !sample.IsSuccess || thresholdExceeded;
+            StatusMessage = !sample.IsSuccess
+                ? $"{CurrentValue} {sample.Error}".Trim()
+                : thresholdExceeded
+                    ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
+                    : $"Probing {DescribeCurrentTarget()}".TrimEnd();
             UpdateExtraStatistics();
             UpdateStatistics();
         });
@@ -522,7 +547,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         LegendItems.Clear();
 
-        foreach (var item in ProbeColourMap.GetLegend(SelectedProbe, SelectedHttpsMetric))
+        foreach (var item in ProbeColourMap.GetLegend(SelectedProbe, SelectedHttpsMetric, SelectedColourScale))
         {
             var brush = new SolidColorBrush(item.Color);
             brush.Freeze();

@@ -10,9 +10,12 @@ public sealed class PingSettings
     public bool ShowGrid { get; set; } = true;
     public bool AlwaysOnTop { get; set; }
     public int PixelSize { get; set; } = 4;
+    public int LatencyThresholdMilliseconds { get; set; }
 
     public ProbeKind LastProbe { get; set; } = ProbeKind.Ping;
     public HttpsColorMetric HttpsColorMetric { get; set; } = HttpsColorMetric.Total;
+    public ColourScale ColourScale { get; set; } = ColourScale.Default;
+    public bool ShowHttpsPhases { get; set; }
     public string TcpHost { get; set; } = "127.0.0.1";
     public int TcpPort { get; set; } = 80;
     public string HttpsUrl { get; set; } = "https://example.com/";

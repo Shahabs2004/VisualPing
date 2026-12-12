@@ -6,6 +6,8 @@
         Title="Visual Ping Monitor"
         Width="960"
         Height="720"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         MinWidth="420"
         MinHeight="520"
         WindowStartupLocation="CenterScreen"
@@ -85,7 +87,10 @@
                                                      IntervalMilliseconds="{Binding IntervalMilliseconds}"
                                                      ProbeKind="{Binding SelectedProbe}"
                                                      HttpsMetric="{Binding SelectedHttpsMetric}"
-                                                     PixelSize="{Binding PixelSize}" />
+                                                     PixelSize="{Binding PixelSize}"
+                                                     ColourScale="{Binding SelectedColourScale}"
+                                                     ShowHttpsPhases="{Binding ShowHttpsPhases}"
+                                                     AutomationProperties.Name="Probe heatmap" />
 
                         <Border x:Name="historyOverlay"
                                 HorizontalAlignment="Right"
@@ -332,11 +337,42 @@
                                           AutomationProperties.Name="Pixel size" />
                             </Grid>
 
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Latency Alert (ms)"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <TextBox Grid.Column="1"
+                                         Width="92"
+                                         Text="{Binding LatencyThresholdMilliseconds, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         AutomationProperties.Name="Latency alert threshold" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Colour Scale"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.ColourScales}"
+                                          SelectedItem="{Binding SelectedColourScale, Mode=TwoWay}"
+                                          AutomationProperties.Name="Colour scale" />
+                            </Grid>
+
                             <CheckBox Content="Auto-start on launch"
                                       IsChecked="{Binding AutoStart, Mode=TwoWay}"
                                       ToolTip="Start monitoring automatically when the application opens." />
                             <CheckBox Content="Show Grid"
                                       IsChecked="{Binding ShowGrid, Mode=TwoWay}" />
+                            <CheckBox Content="Show HTTPS phases"
+                                      IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}" />
                             <CheckBox Content="Always on Top"
                                       IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" />
                         </StackPanel>

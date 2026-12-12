@@ -53,6 +53,7 @@ public static class ProbeSampleFactory
         return metric switch
         {
             HttpsColorMetric.Dns => sample.DnsMilliseconds,
+            HttpsColorMetric.Connect => sample.ConnectMilliseconds,
             HttpsColorMetric.Tls => sample.TlsMilliseconds,
             HttpsColorMetric.FirstByte => sample.FirstByteMilliseconds,
             _ => ProbeTimings.HttpsTotal(sample)

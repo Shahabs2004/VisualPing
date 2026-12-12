@@ -1,5 +1,7 @@
 using System.Net.NetworkInformation;
 using System.Windows.Media;
+using Color = System.Windows.Media.Color;
+using Pen = System.Windows.Media.Pen;
 using VisualPing.Models;
 
 namespace VisualPing.Controls;
@@ -17,7 +19,8 @@ public static class ProbeColourMap
         ProbeKind kind,
         HttpsColorMetric httpsMetric,
         double timeoutMilliseconds,
-        double intervalMilliseconds)
+        double intervalMilliseconds,
+        ColourScale colourScale = ColourScale.Default)
     {
         if (!sample.IsSuccess)
         {
@@ -39,7 +42,13 @@ public static class ProbeColourMap
         var value = GetValue(sample, kind, httpsMetric, intervalMilliseconds);
         var scale = Math.Max(1, GetScale(kind, httpsMetric, timeoutMilliseconds, intervalMilliseconds));
 
-        return Color.FromRgb(0, (byte)GetGreen(value, scale), 0);
+        var intensity = GetGreen(value, scale);
+        return colourScale switch
+        {
+            ColourScale.Blue => Color.FromRgb(0, 0, (byte)intensity),
+            ColourScale.Grayscale => Color.FromRgb((byte)intensity, (byte)intensity, (byte)intensity),
+            _ => Color.FromRgb(0, (byte)intensity, 0)
+        };
     }
 
     // The first jitter packet has no gap yet, so it counts as on time.
@@ -61,12 +70,25 @@ public static class ProbeColourMap
             ? FullGreen
             : (int)Math.Clamp(FullGreen - value * FullGreen / scale, SlowestGreen, FullGreen);
 
-    public static IReadOnlyList<ProbeLegendItem> GetLegend(ProbeKind kind, HttpsColorMetric httpsMetric)
+    public static IReadOnlyList<ProbeLegendItem> GetLegend(ProbeKind kind, HttpsColorMetric httpsMetric, ColourScale colourScale = ColourScale.Default)
     {
+        var fast = colourScale switch
+        {
+            ColourScale.Blue => Color.FromRgb(0, 0, FullGreen),
+            ColourScale.Grayscale => Color.FromRgb(FullGreen, FullGreen, FullGreen),
+            _ => Color.FromRgb(0, FullGreen, 0)
+        };
+        var slow = colourScale switch
+        {
+            ColourScale.Blue => Color.FromRgb(0, 0, 90),
+            ColourScale.Grayscale => Color.FromRgb(90, 90, 90),
+            _ => Color.FromRgb(0, 90, 0)
+        };
+
         var items = new List<ProbeLegendItem>
         {
-            new(Color.FromRgb(0, FullGreen, 0), kind == ProbeKind.Jitter ? "On time" : "Fast"),
-            new(Color.FromRgb(0, 90, 0), kind == ProbeKind.Jitter ? "Jittery" : "Slow")
+            new(fast, kind == ProbeKind.Jitter ? "On time" : "Fast"),
+            new(slow, kind == ProbeKind.Jitter ? "Jittery" : "Slow")
         };
 
         items.Add(new ProbeLegendItem(Colors.Red, kind == ProbeKind.Jitter ? "Send failed" : "Failed"));

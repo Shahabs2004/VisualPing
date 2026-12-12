@@ -2,6 +2,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Point = System.Windows.Point;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+using Cursors = System.Windows.Input.Cursors;
 using VisualPing.ViewModels;
 
 namespace VisualPing;
@@ -11,10 +14,18 @@ public partial class MainWindow : Window
     private readonly MainWindowViewModel _viewModel;
     private Point _dragStart;
     private bool _isDragCandidate;
+    private System.Windows.Forms.NotifyIcon? _notifyIcon;
 
     public MainWindow(MainWindowViewModel viewModel)
     {
         InitializeComponent();
+        _notifyIcon = new System.Windows.Forms.NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Application,
+            Text = "Visual Ping Monitor",
+            Visible = false
+        };
+        _notifyIcon.DoubleClick += (_, _) => RestoreFromTray();
         _viewModel = viewModel;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
@@ -138,9 +149,35 @@ public partial class MainWindow : Window
         heatmap.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+
+        if (WindowState == WindowState.Minimized)
+        {
+            Hide();
+            if (_notifyIcon is not null)
+                _notifyIcon.Visible = true;
+        }
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+        if (_notifyIcon is not null)
+            _notifyIcon.Visible = false;
+    }
+
     protected override void OnClosed(EventArgs eventArguments)
     {
         _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        if (_notifyIcon is not null)
+        {
+            _notifyIcon.Visible = false;
+            _notifyIcon.Dispose();
+        }
         _viewModel.Dispose();
         base.OnClosed(eventArguments);
     }

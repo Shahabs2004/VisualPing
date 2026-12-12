@@ -1,5 +1,11 @@
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+using Point = System.Windows.Point;
+using Color = System.Windows.Media.Color;
+using Pen = System.Windows.Media.Pen;
+using Brush = System.Windows.Media.Brush;
 using VisualPing.Models;
 
 namespace VisualPing.Controls;
@@ -49,6 +55,14 @@ public sealed class ProbeHeatmapControl : FrameworkElement
         nameof(HttpsMetric), typeof(HttpsColorMetric), typeof(ProbeHeatmapControl),
         new FrameworkPropertyMetadata(HttpsColorMetric.Total, OnRenderingPropertyChanged));
 
+    public static readonly DependencyProperty ColourScaleProperty = DependencyProperty.Register(
+        nameof(ColourScale), typeof(ColourScale), typeof(ProbeHeatmapControl),
+        new FrameworkPropertyMetadata(ColourScale.Default, OnRenderingPropertyChanged));
+
+    public static readonly DependencyProperty ShowHttpsPhasesProperty = DependencyProperty.Register(
+        nameof(ShowHttpsPhases), typeof(bool), typeof(ProbeHeatmapControl),
+        new FrameworkPropertyMetadata(false, OnRenderingPropertyChanged));
+
     public IProbeHistory? History
     {
         get => (IProbeHistory?)GetValue(HistoryProperty);
@@ -91,10 +105,68 @@ public sealed class ProbeHeatmapControl : FrameworkElement
         set => SetValue(HttpsMetricProperty, value);
     }
 
+    public ColourScale ColourScale
+    {
+        get => (ColourScale)GetValue(ColourScaleProperty);
+        set => SetValue(ColourScaleProperty, value);
+    }
+
+    public bool ShowHttpsPhases
+    {
+        get => (bool)GetValue(ShowHttpsPhasesProperty);
+        set => SetValue(ShowHttpsPhasesProperty, value);
+    }
+
     public int PixelSize
     {
         get => (int)GetValue(PixelSizeProperty);
         set => SetValue(PixelSizeProperty, value);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+
+        if (History is null || ActualWidth <= 0 || ActualHeight <= 0)
+        {
+            ToolTip = null;
+            return;
+        }
+
+        var pixelSize = Math.Clamp(PixelSize, MinimumPixelSize, MaximumPixelSize);
+        var columns = (int)Math.Floor(ActualWidth / pixelSize);
+        var rows = (int)Math.Floor(ActualHeight / pixelSize);
+        if (columns <= 0 || rows <= 0)
+        {
+            ToolTip = null;
+            return;
+        }
+
+        var point = e.GetPosition(this);
+        var columnIndex = (int)(point.X / pixelSize);
+        var rowIndex = (int)(point.Y / pixelSize);
+        if (columnIndex < 0 || columnIndex >= columns || rowIndex < 0 || rowIndex >= rows)
+        {
+            ToolTip = null;
+            return;
+        }
+
+        var index = rowIndex * columns + columnIndex;
+        var samples = History.GetLatest((int)Math.Min(int.MaxValue, (long)columns * rows));
+        if (index < 0 || index >= samples.Length)
+        {
+            ToolTip = null;
+            return;
+        }
+
+        var sample = samples[index];
+        ToolTip = $"{sample.Timestamp:HH:mm:ss}  {sample.Kind}\n{(sample.IsSuccess ? sample.LatencyMilliseconds?.ToString("F1") + " ms" : "Failed")}";
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        ToolTip = null;
     }
 
     protected override void OnRender(DrawingContext drawingContext)
@@ -138,14 +210,42 @@ public sealed class ProbeHeatmapControl : FrameworkElement
             {
                 var x = index % columns * pixelSize;
                 var y = index / columns * pixelSize;
-                var color = ProbeColourMap.GetSampleColor(
-                    samples[index],
-                    ProbeKind,
-                    HttpsMetric,
-                    TimeoutMilliseconds,
-                    IntervalMilliseconds);
 
-                context.DrawRectangle(GetBrush(color), null, new Rect(x, y, pixelSize, pixelSize));
+                if (ProbeKind == ProbeKind.Https && ShowHttpsPhases && samples[index].IsSuccess)
+                {
+                    var phases = new[]
+                    {
+                        (HttpsColorMetric.Dns, samples[index].DnsMilliseconds),
+                        (HttpsColorMetric.Connect, samples[index].ConnectMilliseconds),
+                        (HttpsColorMetric.Tls, samples[index].TlsMilliseconds),
+                        (HttpsColorMetric.FirstByte, samples[index].FirstByteMilliseconds)
+                    };
+
+                    var stripHeight = pixelSize / 4.0;
+                    for (var phaseIndex = 0; phaseIndex < phases.Length; phaseIndex++)
+                    {
+                        var color = ProbeColourMap.GetSampleColor(
+                            samples[index],
+                            ProbeKind,
+                            phases[phaseIndex].Item1,
+                            TimeoutMilliseconds,
+                            IntervalMilliseconds,
+                            ColourScale);
+                        context.DrawRectangle(GetBrush(color), null, new Rect(x, y + phaseIndex * stripHeight, pixelSize, stripHeight));
+                    }
+                }
+                else
+                {
+                    var color = ProbeColourMap.GetSampleColor(
+                        samples[index],
+                        ProbeKind,
+                        HttpsMetric,
+                        TimeoutMilliseconds,
+                        IntervalMilliseconds,
+                        ColourScale);
+
+                    context.DrawRectangle(GetBrush(color), null, new Rect(x, y, pixelSize, pixelSize));
+                }
             }
 
             if (samples.Length > 0)

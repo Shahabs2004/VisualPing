@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using System.Windows;
+using Application = System.Windows.Application;
 using VisualPing.Models;
 using VisualPing.Services;
 using VisualPing.ViewModels;

@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text;
 using Microsoft.Win32;
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
+using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using VisualPing.Models;
 
 namespace VisualPing.Services;
