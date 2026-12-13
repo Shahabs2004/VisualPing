@@ -1,0 +1,21 @@
+# Visual Ping import file
+# One address per line. Lines starting with # are ignored.
+# Blank lines are ignored.
+#
+# Optional prefix sets the probe type:
+#   ping:  tcp:  https:  dns:  jitter:
+# If no prefix is given, the currently selected probe type is used.
+#
+# tcp / jitter: host or host:port (default ports 80 and 5060)
+# dns: host or host,server (server is optional)
+# https: full URL
+# ping: host
+#
+# Examples:
+ping: 127.0.0.1
+tcp: 127.0.0.1:80
+https: https://example.com/
+dns: example.com
+dns: example.com,8.8.8.8
+jitter: 127.0.0.1:5060
+127.0.0.1
