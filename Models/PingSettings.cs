@@ -8,6 +8,9 @@ public sealed class PingSettings
     public int HistoryCapacity { get; set; } = 50000;
     public bool AutoStart { get; set; }
     public bool ShowGrid { get; set; } = true;
+    public bool ShowSpikeCharts { get; set; }
+    public bool EnableHttpEndpoint { get; set; }
+    public int HttpEndpointPort { get; set; } = 9090;
     public bool AlwaysOnTop { get; set; }
     public int PixelSize { get; set; } = 4;
     public int LatencyThresholdMilliseconds { get; set; }
