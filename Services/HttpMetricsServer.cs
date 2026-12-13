@@ -128,14 +128,20 @@ canvas{background:#0f172a;border-radius:4px}
 <div id='charts' class='row'></div>
 <script>
 async function refresh(){
+  const root=document.getElementById('charts');
   try{
     const r=await fetch('/api/charts');
+    if(!r.ok){throw new Error('HTTP '+r.status);}
     const data=await r.json();
-    const root=document.getElementById('charts');
+    if(!Array.isArray(data)){throw new Error('Bad data');}
     root.innerHTML='';
+    if(data.length===0){
+      root.textContent='No charts yet. Start monitoring in the app.';
+      return;
+    }
     data.forEach(c=>{
       const card=document.createElement('div');card.className='card';
-      const h=document.createElement('div');h.textContent=c.target+' ('+c.probe+')';card.appendChild(h);
+      const title=document.createElement('div');title.textContent=c.target+' ('+c.probe+')';card.appendChild(title);
       const canvas=document.createElement('canvas');canvas.width=420;canvas.height=160;card.appendChild(canvas);
       const meta=document.createElement('div');meta.className='meta';meta.textContent=c.samples.length+' samples';card.appendChild(meta);
       root.appendChild(card);
@@ -145,16 +151,18 @@ async function refresh(){
       if(pts.length<2){return;}
       let min=Math.min(...pts.map(s=>s.lat)),max=Math.max(...pts.map(s=>s.lat));
       if(max-min<0.001){min-=1;max+=1;}
-      const pad=6;const w=canvas.width-2*pad,h=canvas.height-2*pad;
+      const pad=6;const w=canvas.width-2*pad;const ch=canvas.height-2*pad;
       ctx.strokeStyle='#60a5fa';ctx.lineWidth=1.5;ctx.beginPath();
       pts.forEach((s,i)=>{
         const x=pad+i/(pts.length-1)*w;
-        const y=pad+h-((s.lat-min)/(max-min))*h;
+        const y=pad+ch-((s.lat-min)/(max-min))*ch;
         if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
       });
       ctx.stroke();
     });
-  }catch(e){}
+  }catch(e){
+    root.textContent='Cannot load charts: '+e.message;
+  }
 }
 refresh();setInterval(refresh,2000);
 </script></body></html>";

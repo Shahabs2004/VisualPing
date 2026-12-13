@@ -311,6 +311,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private string BuildMetricsText()
     {
+        var text = string.Empty;
+        _dispatcher.Invoke(() => text = BuildMetricsTextCore());
+        return text;
+    }
+
+    private string BuildMetricsTextCore()
+    {
         var sb = new StringBuilder();
         sb.AppendLine("# HELP visualping_samples Total samples in memory.");
         sb.AppendLine("# TYPE visualping_samples gauge");
@@ -337,6 +344,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     private string BuildChartsJson()
+    {
+        var json = "[]";
+        _dispatcher.Invoke(() => json = BuildChartsJsonCore());
+        return json;
+    }
+
+    private string BuildChartsJsonCore()
     {
         var charts = new List<object>();
         for (var i = 0; i < Charts.Count; i++)
