@@ -20,8 +20,13 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Check out requested tag
+        if: inputs.tag != ''
+        shell: pwsh
+        run: |
+          git fetch --depth=1 origin "refs/tags/${{ inputs.tag }}:refs/tags/${{ inputs.tag }}"
+          git checkout --detach "refs/tags/${{ inputs.tag }}"
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
