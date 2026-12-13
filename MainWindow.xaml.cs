@@ -2,7 +2,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using VisualPing.ViewModels;
 
 namespace VisualPing;
@@ -12,6 +14,7 @@ public partial class MainWindow : Window
     private readonly MainWindowViewModel _viewModel;
     private Point _dragStart;
     private bool _isDragCandidate;
+    private DispatcherTimer _closeTimer = null!;
 
     public MainWindow(MainWindowViewModel viewModel)
     {
@@ -24,6 +27,21 @@ public partial class MainWindow : Window
         graphHost.MouseMove += PingGraph_MouseMove;
         graphHost.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
         UpdateLayout(Width);
+        _closeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _closeTimer.Tick += (_, _) =>
+        {
+            var heatmap = chartPopup.PlacementTarget as FrameworkElement;
+            if (heatmap is null)
+            {
+                _closeTimer.Stop();
+                return;
+            }
+            if (chartPopup.IsMouseOver || heatmap.IsMouseOver)
+                return;
+            chartPopup.IsOpen = false;
+            chartPopup.PlacementTarget = null;
+            _closeTimer.Stop();
+        };
         UpdateTitle();
     }
 
@@ -190,6 +208,34 @@ public partial class MainWindow : Window
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
+    private void ChartHeatmap_MouseEnter(object sender, MouseEventArgs e)
+    {
+        var heatmap = (FrameworkElement)sender;
+        if (chartPopup.PlacementTarget == heatmap)
+        {
+            _closeTimer.Stop();
+            return;
+        }
+        _closeTimer.Stop();
+        chartPopup.PlacementTarget = heatmap;
+        chartPopup.IsOpen = true;
+    }
+
+    private void ChartHeatmap_MouseLeave(object sender, MouseEventArgs e)
+    {
+        _closeTimer.Start();
+    }
+
+    private void ChartPopup_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _closeTimer.Stop();
+    }
+
+    private void ChartPopup_MouseLeave(object sender, MouseEventArgs e)
+    {
+        _closeTimer.Start();
+    }
+
     private void ExpandAllMonitors_Click(object sender, RoutedEventArgs e)
     {
         WindowState = WindowState.Normal;
@@ -201,6 +247,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs eventArguments)
     {
+        _closeTimer?.Stop();
         _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
         _viewModel.Dispose();
         base.OnClosed(eventArguments);

@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using VisualPing.Models;
 using VisualPing.Services;
@@ -81,10 +81,8 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
         _selectedProbe = probeKind;
         _historyCapacityText = monitor.History.Capacity.ToString();
         RefreshTarget();
-        RefreshSampleSummary();
+        RefreshStatistics();
     }
-
-    public void RefreshSampleSummary() => RefreshStatistics();
 
     public void RefreshStatistics()
     {
@@ -154,7 +152,7 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
         HasSettingsError = false;
     }
 
-    partial void OnHistoryVersionChanged(long value) => RefreshSampleSummary();
+    partial void OnHistoryVersionChanged(long value) => RefreshStatistics();
 
     public void RefreshTarget() => Target = BuildRequest(1000, 1000).Describe();
 
