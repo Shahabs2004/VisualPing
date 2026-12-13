@@ -1,10 +1,15 @@
 name: Release
 
 on:
-  workflow_dispatch:
   push:
     tags:
-      - "v*"
+      - "*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and publish (for example Stable-2.0.0). Leave blank to build files without a release."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -14,10 +19,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
 
@@ -42,27 +49,29 @@ jobs:
           Compress-Archive -Path ./publish/single-file-selfcontained/* -DestinationPath ./publish/VisualPing-single-file-selfcontained.zip -Force
 
       - name: Upload multi-file artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: VisualPing-release
           path: ./publish/VisualPing-release.zip
 
       - name: Upload small single-file artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: VisualPing-single-file
           path: ./publish/VisualPing-single-file.zip
 
       - name: Upload self-contained single-file artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: VisualPing-single-file-selfcontained
           path: ./publish/VisualPing-single-file-selfcontained.zip
 
       - name: Create GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          fail_on_unmatched_files: true
           files: |
             ./publish/VisualPing-release.zip
             ./publish/VisualPing-single-file.zip
