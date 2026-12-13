@@ -15,7 +15,8 @@
         Background="{StaticResource WindowBackground}"
         Topmost="{Binding AlwaysOnTop, Mode=TwoWay}"
         Loaded="Window_Loaded"
-        SizeChanged="Window_SizeChanged">
+        SizeChanged="Window_SizeChanged"
+        PreviewMouseLeftButtonDown="Window_PreviewMouseLeftButtonDown">
     <Grid x:Name="windowLayout">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -105,8 +106,7 @@
                                                                          ColourScale="{Binding DataContext.SelectedColourScale, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                          ShowHttpsPhases="{Binding ShowHttpsPhases}"
                                                                          AutomationProperties.Name="Probe heatmap"
-                                                                         MouseEnter="ChartHeatmap_MouseEnter"
-                                                                         MouseLeave="ChartHeatmap_MouseLeave">
+                                                                         MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown">
                                         </controls:ProbeHeatmapControl>
                                             <TextBlock Text="{Binding DisplayName}"
                                                        Foreground="White"
@@ -150,9 +150,7 @@
                                VerticalOffset="4"
                                StaysOpen="True"
                                AllowsTransparency="True"
-                               PopupAnimation="Fade"
-                               MouseEnter="ChartPopup_MouseEnter"
-                               MouseLeave="ChartPopup_MouseLeave">
+                               PopupAnimation="Fade">
                             <Border Background="#CC000000" CornerRadius="6" Padding="8" BorderBrush="#40FFFFFF" BorderThickness="1"
                                     DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=Popup}}">
                                     <StackPanel>

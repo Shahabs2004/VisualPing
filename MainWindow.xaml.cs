@@ -4,7 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
+using VisualPing.Controls;
 using VisualPing.ViewModels;
 
 namespace VisualPing;
@@ -14,7 +16,6 @@ public partial class MainWindow : Window
     private readonly MainWindowViewModel _viewModel;
     private Point _dragStart;
     private bool _isDragCandidate;
-    private DispatcherTimer _closeTimer = null!;
 
     public MainWindow(MainWindowViewModel viewModel)
     {
@@ -27,21 +28,6 @@ public partial class MainWindow : Window
         graphHost.MouseMove += PingGraph_MouseMove;
         graphHost.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
         UpdateLayout(Width);
-        _closeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
-        _closeTimer.Tick += (_, _) =>
-        {
-            var heatmap = chartPopup.PlacementTarget as FrameworkElement;
-            if (heatmap is null)
-            {
-                _closeTimer.Stop();
-                return;
-            }
-            if (chartPopup.IsMouseOver || heatmap.IsMouseOver)
-                return;
-            chartPopup.IsOpen = false;
-            chartPopup.PlacementTarget = null;
-            _closeTimer.Stop();
-        };
         UpdateTitle();
     }
 
@@ -208,32 +194,59 @@ public partial class MainWindow : Window
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
-    private void ChartHeatmap_MouseEnter(object sender, MouseEventArgs e)
+    private void ChartHeatmap_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        var heatmap = (FrameworkElement)sender;
-        if (chartPopup.PlacementTarget == heatmap)
+        if (e.ClickCount == 2)
         {
-            _closeTimer.Stop();
+            _viewModel.TogglePureDisplayCommand.Execute(null);
+            e.Handled = true;
             return;
         }
-        _closeTimer.Stop();
+
+        var heatmap = (FrameworkElement)sender;
         chartPopup.PlacementTarget = heatmap;
         chartPopup.IsOpen = true;
+        e.Handled = true;
     }
 
-    private void ChartHeatmap_MouseLeave(object sender, MouseEventArgs e)
+    private void Window_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        _closeTimer.Start();
+        if (!chartPopup.IsOpen)
+            return;
+
+        if (IsDescendantOf(e.OriginalSource as DependencyObject, chartPopup))
+            return;
+
+        // Keep the popup open when clicking the same heatmap again.
+        var heatmap = FindHeatmapAncestor(e.OriginalSource as DependencyObject);
+        if (heatmap is not null && heatmap == chartPopup.PlacementTarget)
+            return;
+
+        // Close first; a heatmap click reopens the popup in its own handler.
+        chartPopup.IsOpen = false;
+        chartPopup.PlacementTarget = null;
     }
 
-    private void ChartPopup_MouseEnter(object sender, MouseEventArgs e)
+    private static bool IsDescendantOf(DependencyObject? node, DependencyObject? ancestor)
     {
-        _closeTimer.Stop();
+        while (node is not null)
+        {
+            if (node == ancestor)
+                return true;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return false;
     }
 
-    private void ChartPopup_MouseLeave(object sender, MouseEventArgs e)
+    private static ProbeHeatmapControl? FindHeatmapAncestor(DependencyObject? node)
     {
-        _closeTimer.Start();
+        while (node is not null)
+        {
+            if (node is ProbeHeatmapControl heatmap)
+                return heatmap;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return null;
     }
 
     private void ExpandAllMonitors_Click(object sender, RoutedEventArgs e)
@@ -247,7 +260,6 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs eventArguments)
     {
-        _closeTimer?.Stop();
         _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
         _viewModel.Dispose();
         base.OnClosed(eventArguments);
