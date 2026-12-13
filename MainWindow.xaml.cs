@@ -161,7 +161,8 @@ public partial class MainWindow : Window
         windowLayout.RowDefinitions[2].Height = new GridLength(0);
         windowLayout.RowDefinitions[3].Height = new GridLength(0);
 
-        contentScroll.VerticalScrollBarVisibility = !isPureDisplay && isCompact
+        var isTiled = _viewModel.ChartLayoutMode == VisualPing.ViewModels.ChartLayoutMode.Tiled;
+        contentScroll.VerticalScrollBarVisibility = !isPureDisplay && (isCompact || isTiled)
             ? ScrollBarVisibility.Auto
             : ScrollBarVisibility.Disabled;
         contentGrid.Margin = isPureDisplay ? new Thickness(0) : new Thickness(20);
@@ -188,12 +189,34 @@ public partial class MainWindow : Window
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
+    private void ExpandAllMonitors_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Normal;
+        Left = SystemParameters.VirtualScreenLeft;
+        Top = SystemParameters.VirtualScreenTop;
+        Width = SystemParameters.VirtualScreenWidth;
+        Height = SystemParameters.VirtualScreenHeight;
+    }
+
     protected override void OnClosed(EventArgs eventArguments)
     {
         _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
         _viewModel.Dispose();
         base.OnClosed(eventArguments);
     }
+}
+
+public class MsToSecondsConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+    {
+        if (value is int ms)
+            return $"{ms / 1000}s";
+        return value;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
 }
 
 public class AutoGridDimensionConverter : System.Windows.Data.IValueConverter
