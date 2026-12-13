@@ -6,6 +6,8 @@
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6)](https://www.microsoft.com/windows)
 [![License](https://img.shields.io/badge/license-not%20specified-lightgrey)](#license)
 
+🌐 **Languages:** [English](README.md) · [Persian (فارسی)](docs/i18n/README.fa.md) · [French (Français)](docs/i18n/README.fr.md) · [Chinese (中文)](docs/i18n/README.zh.md)
+
 VisualPing is a Windows desktop tool that probes a network target and shows every sample as a live heatmap.
 Each 4x4 pixel cell is one sample. The colour of the cell shows how good that sample was.
 
