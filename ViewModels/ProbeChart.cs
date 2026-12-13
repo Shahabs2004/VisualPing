@@ -47,6 +47,21 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
 
     [ObservableProperty] private string _sampleSummary = string.Empty;
 
+    [ObservableProperty] private string _successCountText = "0";
+    [ObservableProperty] private string _failedCountText = "0";
+    [ObservableProperty] private string _successPercent = "--";
+    [ObservableProperty] private string _lossPercent = "0.0%";
+    [ObservableProperty] private string _averageLatencyText = "-- ms";
+    [ObservableProperty] private string _latestLatencyText = "-- ms";
+    [ObservableProperty] private string _minLatencyText = "-- ms";
+    [ObservableProperty] private string _maxLatencyText = "-- ms";
+    [ObservableProperty] private string _durationText = "00:00";
+    [ObservableProperty] private string _lastDnsText = "-- ms";
+    [ObservableProperty] private string _lastConnectText = "-- ms";
+    [ObservableProperty] private string _lastTlsText = "-- ms";
+    [ObservableProperty] private string _lastFirstByteText = "-- ms";
+    [ObservableProperty] private string _lastAddressCountText = "--";
+
     [ObservableProperty] private string _statusMessage = "Ready";
 
     [ObservableProperty] private bool _hasError;
@@ -69,7 +84,58 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
         RefreshSampleSummary();
     }
 
-    public void RefreshSampleSummary() => SampleSummary = $"{History.Count:N0} / {History.Capacity:N0} samples in memory";
+    public void RefreshSampleSummary() => RefreshStatistics();
+
+    public void RefreshStatistics()
+    {
+        var stats = History.GetStatistics();
+        SampleSummary = $"{stats.Count:N0} / {stats.Capacity:N0} samples in memory";
+        SuccessCountText = stats.SuccessfulCount.ToString("N0");
+        FailedCountText = stats.FailedCount.ToString("N0");
+        SuccessPercent = stats.Count > 0 ? $"{stats.SuccessfulCount * 100.0 / stats.Count:F1}%" : "--";
+        LossPercent = stats.Count > 0 ? $"{stats.PacketLossPercent:F1}%" : "0.0%";
+        AverageLatencyText = stats.SuccessfulCount > 0 ? $"{stats.AverageLatency:F1} ms" : "-- ms";
+        DurationText = stats.Duration.TotalHours >= 1
+            ? stats.Duration.ToString(@"hh\:mm\:ss")
+            : stats.Duration.ToString(@"mm\:ss");
+
+        var latest = History.GetLatest(1);
+        var latestSample = latest.Length > 0 ? latest[0] : null;
+        if (latestSample is null)
+        {
+            LatestLatencyText = "-- ms";
+            LastDnsText = "-- ms";
+            LastConnectText = "-- ms";
+            LastTlsText = "-- ms";
+            LastFirstByteText = "-- ms";
+            LastAddressCountText = "--";
+        }
+        else
+        {
+            LatestLatencyText = latestSample.IsSuccess && latestSample.LatencyMilliseconds.HasValue
+                ? $"{latestSample.LatencyMilliseconds.Value:F1} ms"
+                : latestSample.IsSuccess ? "-- ms" : "Failed";
+            LastDnsText = latestSample.DnsMilliseconds.HasValue ? $"{latestSample.DnsMilliseconds.Value:F1} ms" : "-- ms";
+            LastConnectText = latestSample.ConnectMilliseconds.HasValue ? $"{latestSample.ConnectMilliseconds.Value:F1} ms" : "-- ms";
+            LastTlsText = latestSample.TlsMilliseconds.HasValue ? $"{latestSample.TlsMilliseconds.Value:F1} ms" : "-- ms";
+            LastFirstByteText = latestSample.FirstByteMilliseconds.HasValue ? $"{latestSample.FirstByteMilliseconds.Value:F1} ms" : "-- ms";
+            LastAddressCountText = latestSample.AddressCount.HasValue ? latestSample.AddressCount.Value.ToString("N0") : "--";
+        }
+
+        double? min = null;
+        double? max = null;
+        foreach (var sample in History)
+        {
+            if (sample.IsSuccess && sample.LatencyMilliseconds.HasValue)
+            {
+                var value = sample.LatencyMilliseconds.Value;
+                if (min is null || value < min) min = value;
+                if (max is null || value > max) max = value;
+            }
+        }
+        MinLatencyText = min.HasValue ? $"{min.Value:F1} ms" : "-- ms";
+        MaxLatencyText = max.HasValue ? $"{max.Value:F1} ms" : "-- ms";
+    }
 
     [RelayCommand]
     private void ApplyHistoryCapacity(string? text)

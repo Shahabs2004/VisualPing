@@ -112,8 +112,75 @@
                                                          DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding SampleSummary}" FontSize="11" Foreground="#CBD5E1" Margin="0,2,0,0" />
-                                                        <TextBlock Text="{Binding StatusMessage}" FontSize="11" Margin="0,2,0,0" Foreground="#4ADE80" />
+                                                        <TextBlock Text="{Binding SelectedProbe}" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                                        <Grid Margin="0,2,0,0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
+                                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Name: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Name}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Target: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Target}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Samples: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SampleSummary}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Success: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SuccessCountText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Failed: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding FailedCountText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Success %: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SuccessPercent}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Loss %: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding LossPercent}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Average: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding AverageLatencyText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Latest: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding LatestLatencyText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="9" Grid.Column="0" Text="Min / Max: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="9" Grid.Column="1" FontSize="11" Foreground="White"><Run Text="{Binding MinLatencyText}" /><Run Text=" / " /><Run Text="{Binding MaxLatencyText}" /></TextBlock>
+                                                            <TextBlock Grid.Row="10" Grid.Column="0" Text="Duration: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding DurationText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="11" Grid.Column="0" Text="Status: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="11" Grid.Column="1" Text="{Binding StatusMessage}" FontSize="11" Foreground="#4ADE80" />
+                                                        </Grid>
+                                                        <TextBlock Text="HTTPS phases (last sample)" FontSize="10" Foreground="#94A3B8" Margin="0,6,0,2" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}" />
+                                                        <Grid Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,2">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
+                                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="DNS: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding LastDnsText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Connect: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LastConnectText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="TLS: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LastTlsText}" FontSize="11" Foreground="White" />
+                                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="First byte: " FontSize="11" Foreground="#CBD5E1" />
+                                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding LastFirstByteText}" FontSize="11" Foreground="White" />
+                                                        </Grid>
+                                                        <TextBlock Text="DNS addresses (last sample)" FontSize="10" Foreground="#94A3B8" Margin="0,6,0,2" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" />
+                                                        <TextBlock Text="{Binding LastAddressCountText}" FontSize="11" Foreground="White" Margin="0,0,0,2" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" />
                                                         <WrapPanel Margin="0,6,0,0">
                                                             <Button Content="▶" FontFamily="Segoe UI Symbol" ToolTip="Start" Command="{Binding DataContext.StartChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                                             <Button Content="⏹" FontFamily="Segoe UI Symbol" ToolTip="Stop" Command="{Binding DataContext.StopChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
