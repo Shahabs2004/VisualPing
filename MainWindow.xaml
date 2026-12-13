@@ -239,11 +239,11 @@
                                         <TextBlock Text="DNS addresses (last sample)" FontSize="10" Foreground="#94A3B8" Margin="0,6,0,2" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" />
                                         <TextBlock Text="{Binding LastAddressCountText}" FontSize="11" Foreground="White" Margin="0,0,0,2" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" />
                                         <WrapPanel Margin="0,6,0,0">
-                                            <Button Content="▶" FontFamily="Segoe UI Symbol" ToolTip="Start" Command="{Binding DataContext.StartChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
-                                            <Button Content="⏹" FontFamily="Segoe UI Symbol" ToolTip="Stop" Command="{Binding DataContext.StopChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
-                                            <Button Content="🗑" FontFamily="Segoe UI Symbol" ToolTip="Clear" Command="{Binding DataContext.ClearChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
-                                            <Button Content="⚙" FontFamily="Segoe UI Symbol" ToolTip="Settings" Command="{Binding DataContext.OpenChartSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
-                                            <Button Content="✕" FontFamily="Segoe UI Symbol" ToolTip="Remove probe" Command="{Binding DataContext.RemoveProbeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                            <Button Content="▶" FontFamily="Segoe UI Symbol" ToolTip="Start" Click="PopupStart_Click" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                            <Button Content="⏹" FontFamily="Segoe UI Symbol" ToolTip="Stop" Click="PopupStop_Click" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                            <Button Content="🗑" FontFamily="Segoe UI Symbol" ToolTip="Clear" Click="PopupClear_Click" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                            <Button Content="⚙" FontFamily="Segoe UI Symbol" ToolTip="Settings" Click="PopupSettings_Click" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                            <Button Content="✕" FontFamily="Segoe UI Symbol" ToolTip="Remove probe" Click="PopupRemove_Click" Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                         </WrapPanel>
                                     </StackPanel>
                             </Border>

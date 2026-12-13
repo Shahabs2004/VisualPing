@@ -250,6 +250,36 @@ public partial class MainWindow : Window
         return null;
     }
 
+    private void PopupStart_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ProbeChart chart)
+            _viewModel.StartChartCommand.Execute(chart);
+    }
+
+    private void PopupStop_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ProbeChart chart)
+            _viewModel.StopChartCommand.Execute(chart);
+    }
+
+    private void PopupClear_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ProbeChart chart)
+            _viewModel.ClearChartCommand.Execute(chart);
+    }
+
+    private void PopupSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ProbeChart chart)
+            _viewModel.OpenChartSettingsCommand.Execute(chart);
+    }
+
+    private void PopupRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is ProbeChart chart)
+            _ = _viewModel.RemoveProbeCommand.ExecuteAsync(chart);
+    }
+
     private void ExpandAllMonitors_Click(object sender, RoutedEventArgs e)
     {
         WindowState = WindowState.Normal;
