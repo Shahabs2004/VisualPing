@@ -162,14 +162,14 @@
                                                         </TextBlock>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                        <StackPanel Orientation="Horizontal">
+                                                        <WrapPanel Orientation="Horizontal" MaxWidth="140">
                                                             <Button Content="▶"
                                                                     FontFamily="Segoe UI Symbol"
                                                                     ToolTip="Start"
                                                                     Command="{Binding DataContext.StartChartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}"
-                                                                    Margin="0,0,4,0"
-                                                                    Padding="6,2"
+                                                                    Margin="0,0,2,2"
+                                                                    Padding="4,1"
                                                                     MinWidth="0">
                                                                 <Button.Style>
                                                                     <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
@@ -187,8 +187,8 @@
                                                                     ToolTip="Stop"
                                                                     Command="{Binding DataContext.StopChartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}"
-                                                                    Margin="0,0,4,0"
-                                                                    Padding="6,2"
+                                                                    Margin="0,0,2,2"
+                                                                    Padding="4,1"
                                                                     MinWidth="0">
                                                                 <Button.Style>
                                                                     <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
@@ -206,16 +206,16 @@
                                                                     ToolTip="Clear"
                                                                     Command="{Binding DataContext.ClearChartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}"
-                                                                    Margin="0,0,4,0"
-                                                                    Padding="6,2"
+                                                                    Margin="0,0,2,2"
+                                                                    Padding="4,1"
                                                                     MinWidth="0" />
                                                             <Button Content="⚙"
                                                                     FontFamily="Segoe UI Symbol"
                                                                     ToolTip="Settings"
                                                                     Command="{Binding DataContext.OpenChartSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}"
-                                                                    Margin="0,0,4,0"
-                                                                    Padding="6,2"
+                                                                    Margin="0,0,2,2"
+                                                                    Padding="4,1"
                                                                     MinWidth="0" />
                                                             <Button Content="✕"
                                                                     FontFamily="Segoe UI Symbol"
@@ -225,7 +225,7 @@
                                                                     Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}"
                                                                     Padding="6,2"
                                                                     MinWidth="0" />
-                                                        </StackPanel>
+                                                        </WrapPanel>
                                                     </StackPanel>
                                                 </Grid>
                                             </Grid>
