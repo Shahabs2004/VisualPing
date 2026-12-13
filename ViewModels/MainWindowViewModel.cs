@@ -275,7 +275,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         try
         {
-            _metricsServer.Start(HttpEndpointPort, BuildMetricsText);
+            _metricsServer.Start(HttpEndpointPort, BuildMetricsText, BuildChartsJson);
             StatusMessage = $"HTTP metrics available at http://localhost:{HttpEndpointPort}/metrics";
             HasStatusError = false;
         }
@@ -312,6 +312,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             sb.AppendLine($"visualping_latest_latency_ms{{{labels}}} {latestLatency.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         }
         return sb.ToString();
+    }
+
+    private string BuildChartsJson()
+    {
+        var charts = new List<object>();
+        for (var i = 0; i < Charts.Count; i++)
+        {
+            var chart = Charts[i];
+            var samples = chart.History.GetLatest(200);
+            var sampleList = samples.Select(s => new
+            {
+                t = s.Timestamp.ToString("o"),
+                lat = s.LatencyMilliseconds,
+                ok = s.IsSuccess
+            }).ToList();
+            charts.Add(new
+            {
+                index = i + 1,
+                target = chart.Target,
+                probe = chart.SelectedProbe.ToString(),
+                samples = sampleList
+            });
+        }
+
+        return System.Text.Json.JsonSerializer.Serialize(charts);
     }
 
     private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
