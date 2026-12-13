@@ -271,6 +271,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    [RelayCommand]
+    private void OpenHttpDashboard()
+    {
+        if (!EnableHttpEndpoint)
+        {
+            StatusMessage = "Enable HTTP metrics first.";
+            HasStatusError = true;
+            return;
+        }
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"http://localhost:{HttpEndpointPort}/") { UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to open HTTP dashboard.");
+            StatusMessage = "The dashboard could not be opened.";
+            HasStatusError = true;
+        }
+    }
+
     private void TryStartMetricsServer()
     {
         try
