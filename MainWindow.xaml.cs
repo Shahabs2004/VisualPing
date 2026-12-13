@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         if (eventArguments.PropertyName == nameof(MainWindowViewModel.ChartLayoutMode))
         {
             UpdateChartsPanel(_viewModel.ChartLayoutMode);
+            UpdateLayout(Width);
         }
         UpdateTitle();
     }
