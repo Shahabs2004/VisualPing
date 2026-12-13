@@ -16,16 +16,6 @@ public sealed class ProbeHeatmapControl : FrameworkElement
     private const int MaximumPixelSize = 32;
     private readonly Dictionary<Color, SolidColorBrush> _brushes = new();
     private DrawingGroup? _drawing;
-    private Point _lastMousePosition;
-    private string? _lastTooltipText;
-
-    public ProbeHeatmapControl()
-    {
-        var tip = new ToolTip();
-        ToolTip = tip;
-        ToolTipService.SetInitialShowDelay(this, 250);
-        ToolTipService.SetShowDuration(this, 10000);
-    }
 
     protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters)
         => new PointHitTestResult(this, hitTestParameters.HitPoint);
@@ -135,79 +125,6 @@ public sealed class ProbeHeatmapControl : FrameworkElement
         set => SetValue(PixelSizeProperty, value);
     }
 
-    protected override void OnMouseMove(MouseEventArgs e)
-    {
-        base.OnMouseMove(e);
-
-        _lastMousePosition = e.GetPosition(this);
-        _lastTooltipText = null;
-
-        if (History is null || ActualWidth <= 0 || ActualHeight <= 0)
-        {
-            UpdateTooltipContent();
-            return;
-        }
-
-        var pixelSize = Math.Clamp(PixelSize, MinimumPixelSize, MaximumPixelSize);
-        var columns = (int)Math.Floor(ActualWidth / pixelSize);
-        var rows = (int)Math.Floor(ActualHeight / pixelSize);
-        if (columns <= 0 || rows <= 0)
-        {
-            UpdateTooltipContent();
-            return;
-        }
-
-        var point = _lastMousePosition;
-        var columnIndex = (int)(point.X / pixelSize);
-        var rowIndex = (int)(point.Y / pixelSize);
-        if (columnIndex < 0 || columnIndex >= columns || rowIndex < 0 || rowIndex >= rows)
-        {
-            UpdateTooltipContent();
-            return;
-        }
-
-        var usePhases = ProbeKind == ProbeKind.Https && ShowHttpsPhases;
-        var rowsPerSample = usePhases ? 4 : 1;
-        var sampleRowIndex = rowIndex / rowsPerSample;
-        var index = sampleRowIndex * columns + columnIndex;
-        var sampleRows = Math.Max(1, rows / rowsPerSample);
-        var samples = History.GetLatest((int)Math.Min(int.MaxValue, (long)columns * sampleRows));
-        if (index < 0 || index >= samples.Length)
-        {
-            UpdateTooltipContent();
-            return;
-        }
-
-        var sample = samples[index];
-        _lastTooltipText = $"{sample.Timestamp:HH:mm:ss}  {sample.Kind}\n{(sample.IsSuccess ? sample.LatencyMilliseconds?.ToString("F1") + " ms" : "Failed")}";
-        UpdateTooltipContent();
-    }
-
-    private void UpdateTooltipContent()
-    {
-        if (ToolTip is ToolTip tip)
-            tip.Content = _lastTooltipText;
-    }
-
-    protected override void OnToolTipOpening(ToolTipEventArgs e)
-    {
-        base.OnToolTipOpening(e);
-
-        if (ToolTip is not ToolTip tip || string.IsNullOrWhiteSpace(_lastTooltipText))
-        {
-            e.Handled = true;
-            return;
-        }
-
-        tip.Content = _lastTooltipText;
-    }
-
-    protected override void OnMouseLeave(MouseEventArgs e)
-    {
-        base.OnMouseLeave(e);
-        _lastTooltipText = null;
-        UpdateTooltipContent();
-    }
 
     protected override void OnRender(DrawingContext drawingContext)
     {

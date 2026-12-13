@@ -2,7 +2,11 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using VisualPing.Controls;
 using VisualPing.ViewModels;
 
 namespace VisualPing;
@@ -49,6 +53,7 @@ public partial class MainWindow : Window
         if (eventArguments.PropertyName == nameof(MainWindowViewModel.ChartLayoutMode))
         {
             UpdateChartsPanel(_viewModel.ChartLayoutMode);
+            UpdateLayout(Width);
         }
         UpdateTitle();
     }
@@ -189,6 +194,61 @@ public partial class MainWindow : Window
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
+    private void ChartHeatmap_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            _viewModel.TogglePureDisplayCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        var heatmap = (FrameworkElement)sender;
+        chartPopup.PlacementTarget = heatmap;
+        chartPopup.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void Window_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!chartPopup.IsOpen)
+            return;
+
+        if (IsDescendantOf(e.OriginalSource as DependencyObject, chartPopup))
+            return;
+
+        // Keep the popup open when clicking the same heatmap again.
+        var heatmap = FindHeatmapAncestor(e.OriginalSource as DependencyObject);
+        if (heatmap is not null && heatmap == chartPopup.PlacementTarget)
+            return;
+
+        // Close first; a heatmap click reopens the popup in its own handler.
+        chartPopup.IsOpen = false;
+        chartPopup.PlacementTarget = null;
+    }
+
+    private static bool IsDescendantOf(DependencyObject? node, DependencyObject? ancestor)
+    {
+        while (node is not null)
+        {
+            if (node == ancestor)
+                return true;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return false;
+    }
+
+    private static ProbeHeatmapControl? FindHeatmapAncestor(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is ProbeHeatmapControl heatmap)
+                return heatmap;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return null;
+    }
+
     private void ExpandAllMonitors_Click(object sender, RoutedEventArgs e)
     {
         WindowState = WindowState.Normal;
@@ -204,6 +264,28 @@ public partial class MainWindow : Window
         _viewModel.Dispose();
         base.OnClosed(eventArguments);
     }
+}
+
+public class ChartSortModeToTextConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+    {
+        if (value is ViewModels.ChartSortMode mode)
+        {
+            return mode switch
+            {
+                ViewModels.ChartSortMode.None => "None",
+                ViewModels.ChartSortMode.Name => "Name",
+                ViewModels.ChartSortMode.IpAddress => "IP Address",
+                ViewModels.ChartSortMode.ProbeType => "Probe type",
+                _ => value.ToString() ?? string.Empty
+            };
+        }
+        return value?.ToString() ?? string.Empty;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
 }
 
 public class MsToSecondsConverter : System.Windows.Data.IValueConverter
