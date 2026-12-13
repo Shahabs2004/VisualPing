@@ -214,7 +214,8 @@ public partial class MainWindow : Window
         if (!chartPopup.IsOpen)
             return;
 
-        if (IsDescendantOf(e.OriginalSource as DependencyObject, chartPopup))
+        var popupRoot = chartPopup.Child as DependencyObject;
+        if (popupRoot is not null && IsDescendantOf(e.OriginalSource as DependencyObject, popupRoot))
             return;
 
         // Keep the popup open when clicking the same heatmap again.

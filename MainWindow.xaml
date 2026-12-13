@@ -540,6 +540,10 @@
                                          Text="{Binding HttpEndpointPort, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                          AutomationProperties.Name="HTTP metrics port" />
                             </Grid>
+                            <Button Content="Open dashboard"
+                                    Command="{Binding OpenHttpDashboardCommand}"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="0,0,0,8" />
 
                             <TextBlock Text="Layout"
                                        FontWeight="SemiBold"
