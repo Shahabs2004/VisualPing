@@ -674,6 +674,203 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void Exit() => _applicationService.Shutdown();
 
     [RelayCommand]
+    private async Task ImportAddressesAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            Title = "Import addresses"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        string[] lines;
+        try
+        {
+            lines = await File.ReadAllLinesAsync(dialog.FileName);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to read import file.");
+            StatusMessage = "The import file could not be read.";
+            HasStatusError = true;
+            return;
+        }
+
+        var importedCharts = new List<ProbeChart>();
+        var added = 0;
+        var skipped = 0;
+
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
+                continue;
+
+            if (!TryParseImportLine(line, SelectedProbe, out var kind, out var host, out var port, out var url, out var dnsServer))
+            {
+                skipped++;
+                continue;
+            }
+
+            try
+            {
+                var monitor = new ProbeMonitorService(new ProbeHistory(HistoryCapacity is >= 100 and <= 50000 ? HistoryCapacity : 50000), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+                var chart = new ProbeChart(monitor, string.Empty)
+                {
+                    IsRemovable = true
+                };
+
+                chart.SelectedProbe = kind;
+                switch (kind)
+                {
+                    case ProbeKind.Ping:
+                        chart.Address = host;
+                        break;
+                    case ProbeKind.Tcp:
+                        chart.TcpHost = host;
+                        chart.TcpPort = port;
+                        break;
+                    case ProbeKind.Https:
+                        chart.HttpsUrl = url;
+                        break;
+                    case ProbeKind.Dns:
+                        chart.DnsHost = host;
+                        chart.DnsServer = dnsServer;
+                        break;
+                    case ProbeKind.Jitter:
+                        chart.JitterHost = host;
+                        chart.JitterPort = port;
+                        break;
+                }
+
+                monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
+                WireChart(chart);
+                Charts.Add(chart);
+                importedCharts.Add(chart);
+                added++;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Unable to create chart from imported line.");
+                skipped++;
+            }
+        }
+
+        foreach (var chart in importedCharts)
+        {
+            await StartChartAsync(chart);
+        }
+
+        StatusMessage = added > 0
+            ? $"Imported {added} chart(s). {skipped} line(s) skipped."
+            : $"No charts imported. {skipped} line(s) skipped.";
+        HasStatusError = added == 0 && skipped > 0;
+    }
+
+    private static bool TryParseImportLine(string line, ProbeKind defaultKind, out ProbeKind kind, out string host, out int port, out string url, out string dnsServer)
+    {
+        kind = ProbeKind.Ping;
+        host = string.Empty;
+        port = 0;
+        url = string.Empty;
+        dnsServer = string.Empty;
+
+        // A bare URL is always an HTTPS probe.
+        if (line.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            line.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = ProbeKind.Https;
+            url = line;
+            return true;
+        }
+
+        // Optional prefix.
+        var prefixes = new[] { "ping", "tcp", "https", "dns", "jitter" };
+        foreach (var prefix in prefixes)
+        {
+            var token = prefix + ":";
+            if (line.StartsWith(token, StringComparison.OrdinalIgnoreCase))
+            {
+                var rest = line[token.Length..].Trim();
+                if (rest.StartsWith('/'))
+                    continue; // not a prefix, looks like a URL
+
+                kind = prefix switch
+                {
+                    "ping" => ProbeKind.Ping,
+                    "tcp" => ProbeKind.Tcp,
+                    "https" => ProbeKind.Https,
+                    "dns" => ProbeKind.Dns,
+                    "jitter" => ProbeKind.Jitter,
+                    _ => ProbeKind.Ping
+                };
+
+                return ParseBody(kind, rest, out host, out port, out url, out dnsServer);
+            }
+        }
+
+        kind = defaultKind;
+        return ParseBody(kind, line, out host, out port, out url, out dnsServer);
+    }
+
+    private static bool ParseBody(ProbeKind kind, string body, out string host, out int port, out string url, out string dnsServer)
+    {
+        host = string.Empty;
+        port = 0;
+        url = string.Empty;
+        dnsServer = string.Empty;
+
+        body = body.Trim();
+        if (string.IsNullOrEmpty(body))
+            return false;
+
+        switch (kind)
+        {
+            case ProbeKind.Ping:
+                host = body;
+                return true;
+            case ProbeKind.Https:
+                url = body;
+                return true;
+            case ProbeKind.Tcp:
+            case ProbeKind.Jitter:
+                {
+                    var defaultPort = kind == ProbeKind.Tcp ? 80 : 5060;
+                    var idx = body.LastIndexOf(':');
+                    if (idx > 0 && int.TryParse(body[(idx + 1)..], out var parsedPort))
+                    {
+                        host = body[..idx].Trim();
+                        port = parsedPort;
+                    }
+                    else
+                    {
+                        host = body;
+                        port = defaultPort;
+                    }
+                    return !string.IsNullOrWhiteSpace(host);
+                }
+            case ProbeKind.Dns:
+                {
+                    var comma = body.IndexOf(',');
+                    if (comma >= 0)
+                    {
+                        host = body[..comma].Trim();
+                        dnsServer = body[(comma + 1)..].Trim();
+                    }
+                    else
+                    {
+                        host = body;
+                    }
+                    return !string.IsNullOrWhiteSpace(host);
+                }
+            default:
+                return false;
+        }
+    }
+
+    [RelayCommand]
     private void AddProbe()
     {
         var monitor = new ProbeMonitorService(new ProbeHistory(HistoryCapacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
