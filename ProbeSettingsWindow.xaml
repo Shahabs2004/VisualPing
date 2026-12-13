@@ -3,84 +3,125 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:viewModels="clr-namespace:VisualPing.ViewModels"
         Title="Probe Settings"
-        Width="360"
-        Height="360"
+        Width="460"
+        Height="580"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize">
-    <Grid Margin="12">
+        ResizeMode="NoResize"
+        Background="{StaticResource WindowBackground}">
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="Name (optional)" Margin="0,0,0,4" />
-            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                     Margin="0,0,0,8" />
-            <TextBlock Text="Probe kind" Margin="0,0,0,4" />
-            <ComboBox ItemsSource="{x:Static viewModels:MainWindowViewModel.Probes}"
-                      SelectedItem="{Binding SelectedProbe, Mode=TwoWay}"
-                      Margin="0,0,0,8" />
-            <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
-                     Visibility="{Binding IsPingProbe, Converter={StaticResource BoolToVisibility}}"
-                     Margin="0,0,0,8" />
-            <StackPanel Orientation="Horizontal" Visibility="{Binding IsTcpProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
-                <TextBox Text="{Binding TcpHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" />
-                <TextBox Text="{Binding TcpPort, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="6,0,0,0" />
-            </StackPanel>
-            <TextBox Text="{Binding HttpsUrl, UpdateSourceTrigger=PropertyChanged}"
-                     Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}"
-                     Margin="0,0,0,8" />
-            <StackPanel Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
-                <TextBlock Text="Host to resolve" Margin="0,0,0,4" />
-                <TextBox Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
-                <TextBlock Text="DNS server IP (blank = system resolver)" Margin="0,0,0,4" />
-                <TextBox Text="{Binding DnsServer, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Visibility="{Binding IsJitterProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
-                <TextBox Text="{Binding JitterHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="160" />
-                <TextBox Text="{Binding JitterPort, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="6,0,0,0" />
-            </StackPanel>
-            <TextBlock Text="Memory capacity (100–50,000)" Margin="0,8,0,4" />
-            <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox x:Name="memoryCapacityInput"
-                         Width="92"
-                         MaxLength="5"
-                         Text="{Binding HistoryCapacityText, UpdateSourceTrigger=PropertyChanged}"
-                         ToolTip="Enter a value from 100 to 50,000 and select Apply." />
-                <Button Grid.Column="1"
-                        Content="Apply"
-                        Command="{Binding ApplyHistoryCapacityCommand}"
-                        CommandParameter="{Binding Text, ElementName=memoryCapacityInput}"
-                        Margin="8,0,0,0" />
-            </Grid>
 
-            <TextBlock Text="{Binding SettingsStatus}" Margin="0,8,0,0">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="#16A34A" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasSettingsError}" Value="True">
-                                <Setter Property="Foreground" Value="#DC2626" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding SettingsStatus}" Value="">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <GroupBox Header="Identity">
+                    <StackPanel>
+                        <TextBlock Text="Name (optional)" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </GroupBox>
 
-            <CheckBox Content="Show HTTPS phases"
-                      IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}"
-                      Margin="0,8,0,0" />
-        </StackPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-            <Button Content="OK" Width="72" Margin="0,0,8,0" Click="Ok_Click" IsDefault="True" />
-            <Button Content="Cancel" Width="72" Click="Cancel_Click" IsCancel="True" />
+                <GroupBox Header="Probe" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Probe kind" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{x:Static viewModels:MainWindowViewModel.Probes}"
+                                  SelectedItem="{Binding SelectedProbe, Mode=TwoWay}" />
+
+                        <TextBlock Text="Target" Style="{StaticResource StatisticLabel}" Margin="0,10,0,4"
+                                   Visibility="{Binding IsPingProbe, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsPingProbe, Converter={StaticResource BoolToVisibility}}" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0"
+                                    Visibility="{Binding IsTcpProbe, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="Host" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding TcpHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="260" />
+                            </StackPanel>
+                            <StackPanel Margin="8,0,0,0">
+                                <TextBlock Text="Port" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding TcpPort, UpdateSourceTrigger=PropertyChanged}" Width="90" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <TextBlock Text="URL" Style="{StaticResource StatisticLabel}" Margin="0,10,0,4"
+                                   Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBox Text="{Binding HttpsUrl, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}" />
+
+                        <StackPanel Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0">
+                            <TextBlock Text="Host to resolve" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                            <TextBlock Text="DNS server IP (blank = system resolver)" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding DnsServer, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0"
+                                    Visibility="{Binding IsJitterProbe, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="Host" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding JitterHost, UpdateSourceTrigger=PropertyChanged}" MinWidth="260" />
+                            </StackPanel>
+                            <StackPanel Margin="8,0,0,0">
+                                <TextBlock Text="Port" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding JitterPort, UpdateSourceTrigger=PropertyChanged}" Width="90" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="History" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Memory capacity (100–50,000)" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="memoryCapacityInput"
+                                     Width="120"
+                                     MaxLength="5"
+                                     Text="{Binding HistoryCapacityText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Enter a value from 100 to 50,000 and select Apply." />
+                            <Button Grid.Column="1"
+                                    Content="Apply"
+                                    Command="{Binding ApplyHistoryCapacityCommand}"
+                                    CommandParameter="{Binding Text, ElementName=memoryCapacityInput}"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="8,0,0,0" />
+                        </Grid>
+
+                        <TextBlock Text="{Binding SettingsStatus}" Margin="0,10,0,0">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#16A34A" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasSettingsError}" Value="True">
+                                            <Setter Property="Foreground" Value="#DC2626" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding SettingsStatus}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Display" Margin="0,12,0,0">
+                    <CheckBox Content="Show HTTPS phases"
+                              IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}" />
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="OK" Width="84" Margin="0,0,8,0" Click="Ok_Click" IsDefault="True" Style="{StaticResource PrimaryButton}" />
+            <Button Content="Cancel" Width="84" Click="Cancel_Click" IsCancel="True" Style="{StaticResource SecondaryButton}" />
         </StackPanel>
     </Grid>
 </Window>
