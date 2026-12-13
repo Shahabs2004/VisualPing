@@ -92,6 +92,22 @@
                                             CornerRadius="8"
                                             Margin="4"
                                             Background="Black">
+                                        <Border.ToolTip>
+                                            <ToolTip Background="#CC000000" Foreground="White" Padding="8">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding SampleSummary}" FontSize="11" Foreground="#CBD5E1" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding StatusMessage}" FontSize="11" Margin="0,2,0,0" Foreground="#4ADE80" />
+                                                    <WrapPanel Margin="0,6,0,0">
+                                                        <Button Content="▶" FontFamily="Segoe UI Symbol" ToolTip="Start" Command="{Binding DataContext.StartChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                                        <Button Content="⏹" FontFamily="Segoe UI Symbol" ToolTip="Stop" Command="{Binding DataContext.StopChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                                        <Button Content="🗑" FontFamily="Segoe UI Symbol" ToolTip="Clear" Command="{Binding DataContext.ClearChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                                        <Button Content="⚙" FontFamily="Segoe UI Symbol" ToolTip="Settings" Command="{Binding DataContext.OpenChartSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                                        <Button Content="✕" FontFamily="Segoe UI Symbol" ToolTip="Remove probe" Command="{Binding DataContext.RemoveProbeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </ToolTip>
+                                        </Border.ToolTip>
                                         <Grid>
                                             <TextBlock Text="{Binding DisplayName}"
                                                        Foreground="White"
@@ -122,11 +138,6 @@
                                                 <Grid.Style>
                                                     <Style TargetType="Grid">
                                                         <Setter Property="Visibility" Value="Collapsed" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
-                                                                <Setter Property="Visibility" Value="Visible" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
                                                     </Style>
                                                 </Grid.Style>
                                                 <Rectangle Fill="#80000000"
