@@ -116,6 +116,12 @@ public partial class MainWindow : Window
 
         var factory = new System.Windows.FrameworkElementFactory(panelType);
 
+        if (mode == VisualPing.ViewModels.ChartLayoutMode.Tiled)
+        {
+            factory.SetValue(System.Windows.Controls.WrapPanel.ItemWidthProperty, 200.0);
+            factory.SetValue(System.Windows.Controls.WrapPanel.ItemHeightProperty, 140.0);
+        }
+
         if (mode == VisualPing.ViewModels.ChartLayoutMode.Horizontal)
         {
             factory.SetValue(System.Windows.Controls.Primitives.UniformGrid.RowsProperty, 1);
