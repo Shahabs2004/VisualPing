@@ -532,6 +532,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             JitterPort = primary?.JitterPort ?? 5060,
             Charts = Charts.Select(chart => new ChartSettings
             {
+                Name = chart.Name,
                 ProbeKind = chart.SelectedProbe,
                 Address = chart.Address,
                 TcpHost = chart.TcpHost,
@@ -619,6 +620,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 var primaryCapacity = NormalizeCapacity(primarySettings.HistoryCapacity);
                 primary.Monitor.History.Resize(primaryCapacity);
                 primary.HistoryCapacityText = primaryCapacity.ToString();
+                primary.Name = primarySettings.Name ?? string.Empty;
                 primary.Address = string.IsNullOrWhiteSpace(primarySettings.Address) ? "127.0.0.1" : primarySettings.Address.Trim();
                 primary.TcpHost = string.IsNullOrWhiteSpace(primarySettings.TcpHost) ? "127.0.0.1" : primarySettings.TcpHost.Trim();
                 primary.TcpPort = primarySettings.TcpPort is >= 1 and <= 65535 ? primarySettings.TcpPort : 80;
@@ -640,6 +642,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 {
                     IsRemovable = true
                 };
+                chart.Name = chartSettings.Name ?? string.Empty;
                 chart.Address = string.IsNullOrWhiteSpace(chartSettings.Address) ? "127.0.0.1" : chartSettings.Address.Trim();
                 chart.TcpHost = string.IsNullOrWhiteSpace(chartSettings.TcpHost) ? "127.0.0.1" : chartSettings.TcpHost.Trim();
                 chart.TcpPort = chartSettings.TcpPort is >= 1 and <= 65535 ? chartSettings.TcpPort : 80;
@@ -708,7 +711,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
                 continue;
 
-            if (!TryParseImportLine(line, SelectedProbe, out var kind, out var host, out var port, out var url, out var dnsServer))
+            if (!TryParseImportLine(line, SelectedProbe, out var kind, out var host, out var port, out var url, out var dnsServer, out var name))
             {
                 skipped++;
                 continue;
@@ -722,6 +725,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     IsRemovable = true
                 };
 
+                chart.Name = name;
                 chart.SelectedProbe = kind;
                 switch (kind)
                 {
@@ -769,8 +773,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         HasStatusError = added == 0 && skipped > 0;
     }
 
-    private static bool TryParseImportLine(string line, ProbeKind defaultKind, out ProbeKind kind, out string host, out int port, out string url, out string dnsServer)
+    private static bool TryParseImportLine(string line, ProbeKind defaultKind, out ProbeKind kind, out string host, out int port, out string url, out string dnsServer, out string name)
     {
+        name = string.Empty;
+        var pipeIndex = line.IndexOf('|');
+        if (pipeIndex >= 0)
+        {
+            name = line[(pipeIndex + 1)..].Trim();
+            line = line[..pipeIndex].Trim();
+        }
+
         kind = ProbeKind.Ping;
         host = string.Empty;
         port = 0;

@@ -12,10 +12,10 @@
 # ping: host
 #
 # Examples:
-ping: 127.0.0.1
-tcp: 127.0.0.1:80
-https: https://example.com/
-dns: example.com
-dns: example.com,8.8.8.8
-jitter: 127.0.0.1:5060
-127.0.0.1
+ping: 127.0.0.1 | Loopback
+tcp: 127.0.0.1:80 | Web port
+https: https://example.com/ | Example site
+dns: example.com | DNS lookup
+dns: example.com,8.8.8.8 | DNS via Google
+jitter: 127.0.0.1:5060 | Jitter target
+127.0.0.1 | Default ping

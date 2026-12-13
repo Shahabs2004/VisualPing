@@ -124,10 +124,24 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Target}"
+                                                        <TextBlock Text="{Binding Name}"
                                                                    Foreground="White"
                                                                    FontSize="16"
-                                                                   FontWeight="SemiBold" />
+                                                                   FontWeight="SemiBold">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Name}" Value="">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Target}"
+                                                                   Foreground="White"
+                                                                   FontSize="12" />
                                                         <TextBlock Text="{Binding SampleSummary}"
                                                                    Foreground="#CBD5E1"
                                                                    FontSize="11"

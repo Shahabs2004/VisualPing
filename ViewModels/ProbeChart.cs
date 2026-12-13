@@ -28,6 +28,8 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
     [ObservableProperty] private string _jitterHost = "127.0.0.1";
     [ObservableProperty] private int _jitterPort = 5060;
 
+    [ObservableProperty] private string _name = string.Empty;
+
     [ObservableProperty] private string _target = string.Empty;
 
     [ObservableProperty] private long _historyVersion;
