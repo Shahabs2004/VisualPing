@@ -25,6 +25,7 @@
             <SolidColorBrush x:Key="Border" Color="{StaticResource BorderColor}" />
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <local:MsToSecondsConverter x:Key="MsToSeconds" />
+            <local:ChartSortModeToTextConverter x:Key="SortModeToText" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />

@@ -11,6 +11,7 @@ public enum ChartLayoutMode
 public enum ChartSortMode
 {
     None,
-    Target,
+    Name,
+    IpAddress,
     ProbeType
 }

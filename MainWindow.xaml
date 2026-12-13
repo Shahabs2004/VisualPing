@@ -539,7 +539,13 @@
                                           MinWidth="92"
                                           ItemsSource="{x:Static viewModels:MainWindowViewModel.SortModes}"
                                           SelectedItem="{Binding ChartSortMode, Mode=TwoWay}"
-                                          AutomationProperties.Name="Chart sort mode" />
+                                          AutomationProperties.Name="Chart sort mode">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Converter={StaticResource SortModeToText}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </Grid>
 
                             <TextBlock Text="Probes"

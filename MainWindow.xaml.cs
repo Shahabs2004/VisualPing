@@ -254,6 +254,28 @@ public partial class MainWindow : Window
     }
 }
 
+public class ChartSortModeToTextConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+    {
+        if (value is ViewModels.ChartSortMode mode)
+        {
+            return mode switch
+            {
+                ViewModels.ChartSortMode.None => "None",
+                ViewModels.ChartSortMode.Name => "Name",
+                ViewModels.ChartSortMode.IpAddress => "IP Address",
+                ViewModels.ChartSortMode.ProbeType => "Probe type",
+                _ => value.ToString() ?? string.Empty
+            };
+        }
+        return value?.ToString() ?? string.Empty;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
+}
+
 public class MsToSecondsConverter : System.Windows.Data.IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)

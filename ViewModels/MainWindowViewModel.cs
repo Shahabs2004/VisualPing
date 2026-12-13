@@ -960,7 +960,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         rest = ChartSortMode switch
         {
-            ChartSortMode.Target => rest.OrderBy(c => c.Target).ToList(),
+            ChartSortMode.Name => rest.OrderBy(c => c.DisplayName).ToList(),
+            ChartSortMode.IpAddress => rest.OrderBy(c => c.Target).ToList(),
             ChartSortMode.ProbeType => rest.OrderBy(c => c.SelectedProbe).ThenBy(c => c.Target).ToList(),
             _ => rest
         };
