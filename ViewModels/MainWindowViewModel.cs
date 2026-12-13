@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.NetworkInformation;
+using System.Text;
 using System.Windows.Media;
 using Microsoft.Extensions.Logging;
 using VisualPing;
@@ -32,6 +33,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<MainWindowViewModel> _logger;
+    private readonly HttpMetricsServer _metricsServer = new();
     private bool _disposed;
     private bool _syncingProbe;
 
@@ -41,6 +43,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _timeoutMilliseconds = 1000;
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _showGrid = true;
+    [ObservableProperty] private bool _showSpikeCharts;
+    [ObservableProperty] private bool _enableHttpEndpoint;
+    [ObservableProperty] private int _httpEndpointPort = 9090;
     [ObservableProperty] private int _pixelSize = 4;
     [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
@@ -248,6 +253,68 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         SortCharts();
     }
+
+    partial void OnEnableHttpEndpointChanged(bool value)
+    {
+        if (value)
+            TryStartMetricsServer();
+        else
+            _metricsServer.Stop();
+    }
+
+    partial void OnHttpEndpointPortChanged(int value)
+    {
+        if (EnableHttpEndpoint)
+        {
+            _metricsServer.Stop();
+            TryStartMetricsServer();
+        }
+    }
+
+    private void TryStartMetricsServer()
+    {
+        try
+        {
+            _metricsServer.Start(HttpEndpointPort, BuildMetricsText);
+            StatusMessage = $"HTTP metrics available at http://localhost:{HttpEndpointPort}/metrics";
+            HasStatusError = false;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to start HTTP metrics server.");
+            StatusMessage = "HTTP metrics server could not be started.";
+            HasStatusError = true;
+        }
+    }
+
+    private string BuildMetricsText()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# HELP visualping_samples Total samples in memory.");
+        sb.AppendLine("# TYPE visualping_samples gauge");
+        for (var i = 0; i < Charts.Count; i++)
+        {
+            var chart = Charts[i];
+            var stats = chart.History.GetStatistics();
+            var labels = $"chart=\"{i + 1}\",target=\"{Escape(chart.Target)}\",probe=\"{chart.SelectedProbe}\"";
+            sb.AppendLine($"visualping_samples{{{labels}}} {stats.Count}");
+            sb.AppendLine($"visualping_success{{{labels}}} {stats.SuccessfulCount}");
+            sb.AppendLine($"visualping_failures{{{labels}}} {stats.FailedCount}");
+            sb.AppendLine($"visualping_avg_latency_ms{{{labels}}} {stats.AverageLatency.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            var latest = chart.History.GetLatest(1);
+            var latestLatency = 0.0;
+            if (latest.Length > 0)
+            {
+                var sample = latest[0];
+                if (sample.IsSuccess && sample.LatencyMilliseconds.HasValue)
+                    latestLatency = sample.LatencyMilliseconds.Value;
+            }
+            sb.AppendLine($"visualping_latest_latency_ms{{{labels}}} {latestLatency.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        }
+        return sb.ToString();
+    }
+
+    private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     [RelayCommand]
     private void TogglePureDisplay() => IsPureDisplay = !IsPureDisplay;
@@ -516,6 +583,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             HistoryCapacity = HistoryCapacity,
             AutoStart = AutoStart,
             ShowGrid = ShowGrid,
+            ShowSpikeCharts = ShowSpikeCharts,
+            EnableHttpEndpoint = EnableHttpEndpoint,
+            HttpEndpointPort = HttpEndpointPort,
             AlwaysOnTop = AlwaysOnTop,
             PixelSize = PixelSize,
             LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
@@ -579,6 +649,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TimeoutMilliseconds = Timeouts.Contains(settings.TimeoutMilliseconds) ? settings.TimeoutMilliseconds : 1000;
             AutoStart = settings.AutoStart;
             ShowGrid = settings.ShowGrid;
+            ShowSpikeCharts = settings.ShowSpikeCharts;
+            EnableHttpEndpoint = settings.EnableHttpEndpoint;
+            HttpEndpointPort = settings.HttpEndpointPort is >= 1 and <= 65535 ? settings.HttpEndpointPort : 9090;
             AlwaysOnTop = settings.AlwaysOnTop;
             PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4;
             LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
@@ -1169,6 +1242,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
+        _metricsServer.Dispose();
         _probeMonitor.SampleReceived -= OnSampleReceived;
         _probeMonitor.StateChanged -= OnStateChanged;
         foreach (var chart in Charts)

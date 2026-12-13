@@ -43,6 +43,10 @@
                         Style="{StaticResource SecondaryButton}"
                         VerticalAlignment="Center"
                         Margin="0,0,8,0" />
+                <CheckBox Content="Spike charts"
+                          IsChecked="{Binding ShowSpikeCharts, Mode=TwoWay}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,8,0" />
 
             </WrapPanel>
         </Border>
@@ -94,7 +98,11 @@
                                             Margin="4"
                                             Background="Black">
                                         <Grid>
-                                            <controls:ProbeHeatmapControl
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:ProbeHeatmapControl Grid.Column="0"
                                                                          History="{Binding History}"
                                                                          RefreshTrigger="{Binding HistoryVersion}"
                                                                          ShowGrid="{Binding DataContext.ShowGrid, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -107,7 +115,13 @@
                                                                          ShowHttpsPhases="{Binding ShowHttpsPhases}"
                                                                          AutomationProperties.Name="Probe heatmap"
                                                                          MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown">
-                                        </controls:ProbeHeatmapControl>
+                                            </controls:ProbeHeatmapControl>
+                                            <controls:LatencyLineChartControl Grid.Column="1"
+                                                                             Width="140"
+                                                                             Margin="4,0,0,0"
+                                                                             History="{Binding History}"
+                                                                             RefreshTrigger="{Binding HistoryVersion}"
+                                                                             Visibility="{Binding DataContext.ShowSpikeCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding DisplayName}"
                                                        Foreground="White"
                                                        FontSize="11"
@@ -507,6 +521,25 @@
                                       ToolTip="Start monitoring automatically when the application opens." />
                             <CheckBox Content="Always on Top"
                                       IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" />
+
+                            <TextBlock Text="Integration"
+                                       FontWeight="SemiBold"
+                                       Margin="0,8,0,4" />
+                            <CheckBox Content="Enable HTTP metrics"
+                                      IsChecked="{Binding EnableHttpEndpoint, Mode=TwoWay}" />
+                            <Grid Margin="0,4,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Port"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <TextBox Grid.Column="1"
+                                         Width="92"
+                                         Text="{Binding HttpEndpointPort, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         AutomationProperties.Name="HTTP metrics port" />
+                            </Grid>
 
                             <TextBlock Text="Layout"
                                        FontWeight="SemiBold"
