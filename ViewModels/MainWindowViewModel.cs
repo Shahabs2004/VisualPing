@@ -16,7 +16,7 @@ public sealed record LegendItem(string Label, Brush Swatch, bool ShowSwatch = tr
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
-    public static IReadOnlyList<int> Intervals { get; } = new[] { 200, 500, 1000, 2000, 5000, 10000 };
+    public static IReadOnlyList<int> Intervals { get; } = new[] { 1000, 2000, 5000, 10000, 20000, 60000 };
     public static IReadOnlyList<int> Timeouts { get; } = new[] { 25, 50, 100, 200, 500, 1000, 2000, 5000 };
     public static IReadOnlyList<int> PixelSizes { get; } = new[] { 3, 4, 6, 8, 12 };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();

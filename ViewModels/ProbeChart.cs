@@ -30,6 +30,11 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
 
     [ObservableProperty] private string _name = string.Empty;
 
+    public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Target : Name;
+
+    partial void OnNameChanged(string value) => OnPropertyChanged(nameof(DisplayName));
+    partial void OnTargetChanged(string value) => OnPropertyChanged(nameof(DisplayName));
+
     [ObservableProperty] private string _target = string.Empty;
 
     [ObservableProperty] private long _historyVersion;
