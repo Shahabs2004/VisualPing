@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using VisualPing.ViewModels;
 
@@ -18,10 +19,12 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-        pingGraph.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
-        pingGraph.MouseMove += PingGraph_MouseMove;
-        pingGraph.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
+        UpdateChartsPanel(_viewModel.ChartLayoutMode);
+        graphHost.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
+        graphHost.MouseMove += PingGraph_MouseMove;
+        graphHost.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
         UpdateLayout(Width);
+        UpdateTitle();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs eventArguments)
@@ -36,14 +39,25 @@ public partial class MainWindow : Window
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs eventArguments)
     {
-        if (eventArguments.PropertyName != nameof(MainWindowViewModel.IsPureDisplay))
-            return;
+        if (eventArguments.PropertyName == nameof(MainWindowViewModel.IsPureDisplay))
+        {
+            _isDragCandidate = false;
+            if (graphHost.IsMouseCaptured)
+                graphHost.ReleaseMouseCapture();
+            UpdateLayout(Width);
+        }
+        if (eventArguments.PropertyName == nameof(MainWindowViewModel.ChartLayoutMode))
+        {
+            UpdateChartsPanel(_viewModel.ChartLayoutMode);
+        }
+        UpdateTitle();
+    }
 
-        _isDragCandidate = false;
-        if (pingGraph.IsMouseCaptured)
-            pingGraph.ReleaseMouseCapture();
-
-        UpdateLayout(Width);
+    private void UpdateTitle()
+    {
+        Title = _viewModel.IsPureDisplay
+            ? $"Visual Ping Monitor - {_viewModel.CurrentProbeTarget}"
+            : "Visual Ping Monitor";
     }
 
     private void PingGraph_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
@@ -60,7 +74,7 @@ public partial class MainWindow : Window
 
         _dragStart = eventArguments.GetPosition(this);
         _isDragCandidate = true;
-        pingGraph.CaptureMouse();
+        graphHost.CaptureMouse();
     }
 
     private void PingGraph_MouseMove(object sender, MouseEventArgs eventArguments)
@@ -74,15 +88,57 @@ public partial class MainWindow : Window
             return;
 
         _isDragCandidate = false;
-        pingGraph.ReleaseMouseCapture();
+        graphHost.ReleaseMouseCapture();
         DragMove();
     }
 
     private void PingGraph_MouseLeftButtonUp(object sender, MouseButtonEventArgs eventArguments)
     {
         _isDragCandidate = false;
-        if (pingGraph.IsMouseCaptured)
-            pingGraph.ReleaseMouseCapture();
+        if (graphHost.IsMouseCaptured)
+            graphHost.ReleaseMouseCapture();
+    }
+
+    private void UpdateChartsPanel(VisualPing.ViewModels.ChartLayoutMode mode)
+    {
+        if (chartsItemsControl is null)
+            return;
+
+        System.Type panelType;
+        if (mode == VisualPing.ViewModels.ChartLayoutMode.Tiled)
+        {
+            panelType = typeof(System.Windows.Controls.WrapPanel);
+        }
+        else
+        {
+            panelType = typeof(System.Windows.Controls.Primitives.UniformGrid);
+        }
+
+        var factory = new System.Windows.FrameworkElementFactory(panelType);
+
+        if (mode == VisualPing.ViewModels.ChartLayoutMode.Horizontal)
+        {
+            factory.SetValue(System.Windows.Controls.Primitives.UniformGrid.RowsProperty, 1);
+            factory.SetBinding(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty,
+                new Binding("Charts.Count") { Source = _viewModel });
+        }
+        else if (mode == VisualPing.ViewModels.ChartLayoutMode.Vertical)
+        {
+            factory.SetValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, 1);
+            factory.SetBinding(System.Windows.Controls.Primitives.UniformGrid.RowsProperty,
+                new Binding("Charts.Count") { Source = _viewModel });
+        }
+        else if (mode == VisualPing.ViewModels.ChartLayoutMode.Auto)
+        {
+            var converter = new AutoGridDimensionConverter();
+            factory.SetBinding(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty,
+                new Binding("Charts.Count") { Source = _viewModel, Converter = converter, ConverterParameter = "columns" });
+            factory.SetBinding(System.Windows.Controls.Primitives.UniformGrid.RowsProperty,
+                new Binding("Charts.Count") { Source = _viewModel, Converter = converter, ConverterParameter = "rows" });
+        }
+
+        var template = new System.Windows.Controls.ItemsPanelTemplate { VisualTree = factory };
+        chartsItemsControl.ItemsPanel = template;
     }
 
     private void UpdateLayout(double width)
@@ -92,14 +148,12 @@ public partial class MainWindow : Window
         var chromeVisibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
 
         MinWidth = isPureDisplay ? 200 : 420;
-        MinHeight = isPureDisplay ? 160 : 480;
+        MinHeight = isPureDisplay ? 160 : 520;
         headerBorder.Visibility = chromeVisibility;
-        pingControlsBorder.Visibility = chromeVisibility;
-        statusBorder.Visibility = chromeVisibility;
         windowLayout.RowDefinitions[0].Height = isPureDisplay ? new GridLength(0) : GridLength.Auto;
         windowLayout.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
-        windowLayout.RowDefinitions[2].Height = isPureDisplay ? new GridLength(0) : GridLength.Auto;
-        windowLayout.RowDefinitions[3].Height = isPureDisplay ? new GridLength(0) : GridLength.Auto;
+        windowLayout.RowDefinitions[2].Height = new GridLength(0);
+        windowLayout.RowDefinitions[3].Height = new GridLength(0);
 
         contentScroll.VerticalScrollBarVisibility = !isPureDisplay && isCompact
             ? ScrollBarVisibility.Auto
@@ -119,17 +173,13 @@ public partial class MainWindow : Window
         graphHost.BorderThickness = isPureDisplay ? new Thickness(0) : new Thickness(1);
         graphHost.CornerRadius = new CornerRadius(isPureDisplay ? 0 : 10);
 
-        sidePanel.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetRow(sidePanel, !isPureDisplay && isCompact ? 1 : 0);
-        Grid.SetColumn(sidePanel, !isPureDisplay && isCompact ? 0 : 1);
-        Grid.SetColumnSpan(sidePanel, !isPureDisplay && isCompact ? 2 : 1);
-        sidePanel.Width = !isPureDisplay && !isCompact ? 240 : double.NaN;
-        sidePanel.Orientation = !isPureDisplay && isCompact && width >= 700 ? Orientation.Horizontal : Orientation.Vertical;
-        sidePanel.Margin = !isPureDisplay && isCompact ? new Thickness(0, 12, 0, 0) : new Thickness(0);
+        sideScroll.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetRow(sideScroll, !isPureDisplay && isCompact ? 1 : 0);
+        Grid.SetColumn(sideScroll, !isPureDisplay && isCompact ? 0 : 1);
+        Grid.SetColumnSpan(sideScroll, !isPureDisplay && isCompact ? 2 : 1);
+        sideScroll.Margin = !isPureDisplay && isCompact ? new Thickness(0, 12, 0, 0) : new Thickness(0);
 
-        historyOverlay.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
-        historySummaryText.Visibility = !isPureDisplay && width < 700 ? Visibility.Collapsed : Visibility.Visible;
-        pingGraph.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
+        graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
 
     protected override void OnClosed(EventArgs eventArguments)
@@ -138,4 +188,18 @@ public partial class MainWindow : Window
         _viewModel.Dispose();
         base.OnClosed(eventArguments);
     }
+}
+
+public class AutoGridDimensionConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+    {
+        var count = value is int i && i > 0 ? i : 1;
+        var columns = (int)Math.Ceiling(Math.Sqrt(count));
+        var rows = (int)Math.Ceiling((double)count / columns);
+        return (parameter as string) == "rows" ? rows : columns;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
 }

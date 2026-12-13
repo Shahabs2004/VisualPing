@@ -1,117 +1,425 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Collections.ObjectModel;
+using System.IO;
 using System.Net.NetworkInformation;
+using System.Windows.Media;
 using Microsoft.Extensions.Logging;
+using VisualPing;
+using VisualPing.Controls;
 using VisualPing.Models;
 using VisualPing.Services;
 
 namespace VisualPing.ViewModels;
 
+public sealed record LegendItem(string Label, Brush Swatch, bool ShowSwatch = true);
+
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     public static IReadOnlyList<int> Intervals { get; } = new[] { 200, 500, 1000, 2000, 5000, 10000 };
-    public static IReadOnlyList<int> Timeouts { get; } = new[] { 100, 200, 500, 1000, 2000 };
+    public static IReadOnlyList<int> Timeouts { get; } = new[] { 25, 50, 100, 200, 500, 1000, 2000, 5000 };
+    public static IReadOnlyList<int> PixelSizes { get; } = new[] { 3, 4, 6, 8, 12 };
+    public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
+    public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
+    public static IReadOnlyList<ColourScale> ColourScales { get; } = Enum.GetValues<ColourScale>();
+    public static IReadOnlyList<ChartLayoutMode> LayoutModes { get; } = Enum.GetValues<ChartLayoutMode>();
+    public static IReadOnlyList<ChartSortMode> SortModes { get; } = Enum.GetValues<ChartSortMode>();
 
-    private readonly IPingMonitorService _pingMonitor;
+    private readonly IProbeMonitorService _probeMonitor;
+    private readonly IProbeTransport _transport;
     private readonly ISettingsService _settingsService;
     private readonly IApplicationService _applicationService;
     private readonly IUiDispatcher _dispatcher;
+    private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<MainWindowViewModel> _logger;
     private bool _disposed;
+    private bool _syncingProbe;
 
-    [ObservableProperty] private string _address = "10.7.1.1";
+    public ObservableCollection<ProbeChart> Charts { get; } = new();
+
     [ObservableProperty] private int _intervalMilliseconds = 1000;
     [ObservableProperty] private int _timeoutMilliseconds = 1000;
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _showGrid = true;
+    [ObservableProperty] private int _pixelSize = 4;
+    [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private bool _isPureDisplay;
     [ObservableProperty] private int _historyCapacity = 50000;
     [ObservableProperty] private string _historyCapacityText = "50000";
     [ObservableProperty] private bool _isRunning;
-    [ObservableProperty] private string _pingButtonText = "Start Ping";
-    [ObservableProperty] private string _currentPing = "-- ms";
-    [ObservableProperty] private string _averagePing = "-- ms";
+    [ObservableProperty] private string _probeButtonText = "Start";
+    [ObservableProperty] private string _currentValue = "-- ms";
+    [ObservableProperty] private string _averageValue = "-- ms";
     [ObservableProperty] private string _packetLoss = "0%";
     [ObservableProperty] private string _duration = "00:00";
-    [ObservableProperty] private string _pingCount = "--";
-    [ObservableProperty] private string _historySummary = string.Empty;
+    [ObservableProperty] private string _sampleCount = "--";
     [ObservableProperty] private long _historyVersion;
     [ObservableProperty] private string _statusMessage = "Ready";
     [ObservableProperty] private bool _hasStatusError;
+    [ObservableProperty] private string _connectTime = "-- ms";
+    [ObservableProperty] private string _dnsTime = "-- ms";
+    [ObservableProperty] private string _tlsTime = "-- ms";
+    [ObservableProperty] private string _firstByteTime = "-- ms";
+    [ObservableProperty] private string _addressCountText = "--";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPingProbe))]
+    [NotifyPropertyChangedFor(nameof(IsTcpProbe))]
+    [NotifyPropertyChangedFor(nameof(IsHttpsProbe))]
+    [NotifyPropertyChangedFor(nameof(IsDnsProbe))]
+    [NotifyPropertyChangedFor(nameof(IsJitterProbe))]
+    [NotifyPropertyChangedFor(nameof(CurrentLabel))]
+    [NotifyPropertyChangedFor(nameof(AverageLabel))]
+    [NotifyPropertyChangedFor(nameof(CountLabel))]
+    [NotifyPropertyChangedFor(nameof(LossLabel))]
+    private ProbeKind _selectedProbe = ProbeKind.Ping;
+
+    [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
+    [ObservableProperty] private ColourScale _selectedColourScale = ColourScale.Default;
+    [ObservableProperty] private ChartLayoutMode _chartLayoutMode = ChartLayoutMode.Auto;
+    [ObservableProperty] private ChartSortMode _chartSortMode = ChartSortMode.None;
 
     public MainWindowViewModel(
-        IPingMonitorService pingMonitor,
+        IProbeMonitorService probeMonitor,
+        IProbeTransport transport,
+        ILoggerFactory loggerFactory,
         ISettingsService settingsService,
         IApplicationService applicationService,
         IUiDispatcher dispatcher,
         ILogger<MainWindowViewModel> logger)
     {
-        _pingMonitor = pingMonitor ?? throw new ArgumentNullException(nameof(pingMonitor));
+        _probeMonitor = probeMonitor ?? throw new ArgumentNullException(nameof(probeMonitor));
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _applicationService = applicationService ?? throw new ArgumentNullException(nameof(applicationService));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-        _pingMonitor.SampleReceived += OnSampleReceived;
-        _pingMonitor.StateChanged += OnStateChanged;
+        var primaryChart = new ProbeChart(_probeMonitor, "127.0.0.1", SelectedProbe)
+        {
+            IsRemovable = false
+        };
+        primaryChart.Address = "127.0.0.1";
+        primaryChart.TcpHost = "127.0.0.1";
+        primaryChart.TcpPort = 80;
+        primaryChart.HttpsUrl = "https://example.com/";
+        primaryChart.DnsHost = "example.com";
+        primaryChart.JitterHost = "127.0.0.1";
+        primaryChart.JitterPort = 5060;
+        primaryChart.PropertyChanged += PrimaryChart_PropertyChanged;
+        Charts.Add(primaryChart);
+        _probeMonitor.SampleReceived += OnSampleReceived;
+        _probeMonitor.StateChanged += OnStateChanged;
+        primaryChart.Monitor.StateChanged += (_, _) => _dispatcher.Invoke(() =>
+        {
+            if (_disposed) return;
+            primaryChart.IsRunning = primaryChart.Monitor.IsRunning;
+        });
+        UpdateLegend();
         UpdateStatistics();
     }
 
-    public IPingHistory History => _pingMonitor.History;
+    public IProbeHistory History => _probeMonitor.History;
 
-    public Task InitializeAsync() => AutoStart ? TogglePingAsync() : Task.CompletedTask;
+    private ProbeChart? PrimaryChart => Charts.Count > 0 ? Charts[0] : null;
+
+    public ObservableCollection<LegendItem> LegendItems { get; } = new();
+
+    public bool IsPingProbe => SelectedProbe == ProbeKind.Ping;
+    public bool IsTcpProbe => SelectedProbe == ProbeKind.Tcp;
+    public bool IsHttpsProbe => SelectedProbe == ProbeKind.Https;
+    public bool IsDnsProbe => SelectedProbe == ProbeKind.Dns;
+    public bool IsJitterProbe => SelectedProbe == ProbeKind.Jitter;
+
+    public string CurrentLabel => SelectedProbe switch
+    {
+        ProbeKind.Ping => "Current Ping",
+        ProbeKind.Tcp => "Connect Time",
+        ProbeKind.Https => "Total Time",
+        ProbeKind.Dns => "Query Time",
+        ProbeKind.Jitter => "Gap",
+        _ => "Current"
+    };
+
+    public string AverageLabel => SelectedProbe switch
+    {
+        ProbeKind.Ping => "Average Ping",
+        ProbeKind.Jitter => "Average Gap",
+        _ => "Average Time"
+    };
+
+    public string CountLabel => SelectedProbe == ProbeKind.Ping ? "Ping Count" : "Samples";
+
+    public string LossLabel => SelectedProbe is ProbeKind.Ping or ProbeKind.Jitter ? "Packet Loss" : "Failures";
+
+    public Task InitializeAsync() => AutoStart ? ToggleProbeAsync() : Task.CompletedTask;
+
+    private void PrimaryChart_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ProbeChart.SelectedProbe) && sender is ProbeChart chart && !_syncingProbe)
+        {
+            _syncingProbe = true;
+            SelectedProbe = chart.SelectedProbe;
+            _syncingProbe = false;
+        }
+    }
+
+    partial void OnSelectedProbeChanged(ProbeKind value)
+    {
+        if (!_syncingProbe && Charts.Count > 0 && Charts[0].SelectedProbe != value)
+        {
+            _syncingProbe = true;
+            Charts[0].SelectedProbe = value;
+            _syncingProbe = false;
+        }
+
+        UpdateLegend();
+        UpdateExtraStatistics();
+        UpdateStatistics();
+
+        if (_probeMonitor.IsRunning)
+        {
+            _ = StopForProbeChangeAsync();
+        }
+        else
+        {
+            foreach (var chart in Charts)
+            {
+                chart.Monitor.History.Clear();
+                chart.StatusMessage = "Ready";
+                chart.HasError = false;
+                chart.HistoryVersion++;
+            }
+            CurrentValue = "-- ms";
+            ConnectTime = "-- ms";
+            DnsTime = "-- ms";
+            TlsTime = "-- ms";
+            FirstByteTime = "-- ms";
+            AddressCountText = "--";
+            StatusMessage = "Ready";
+            HasStatusError = false;
+            HistoryVersion++;
+            UpdateStatistics();
+        }
+    }
 
     partial void OnIntervalMillisecondsChanged(int value)
     {
-        if (value > 0 && _timeoutMilliseconds > 0)
-            _pingMonitor.UpdateTiming(_timeoutMilliseconds, value);
+        if (value > 0 && TimeoutMilliseconds > 0)
+        {
+            foreach (var chart in Charts)
+                chart.Monitor.UpdateTiming(TimeoutMilliseconds, value);
+        }
+
+        BumpChartVersions();
+        UpdateLegend();
     }
 
     partial void OnTimeoutMillisecondsChanged(int value)
     {
-        if (value > 0 && _intervalMilliseconds > 0)
-            _pingMonitor.UpdateTiming(value, _intervalMilliseconds);
+        if (value > 0 && IntervalMilliseconds > 0)
+        {
+            foreach (var chart in Charts)
+                chart.Monitor.UpdateTiming(value, IntervalMilliseconds);
+        }
+    }
+
+    partial void OnSelectedHttpsMetricChanged(HttpsColorMetric value)
+    {
+        BumpChartVersions();
+        UpdateLegend();
+    }
+
+    partial void OnSelectedColourScaleChanged(ColourScale value)
+    {
+        BumpChartVersions();
+        UpdateLegend();
+    }
+
+
+    partial void OnPixelSizeChanged(int value)
+    {
+        BumpChartVersions();
+    }
+
+    partial void OnChartSortModeChanged(ChartSortMode value)
+    {
+        SortCharts();
     }
 
     [RelayCommand]
     private void TogglePureDisplay() => IsPureDisplay = !IsPureDisplay;
 
     [RelayCommand]
-    private async Task TogglePingAsync()
+    private async Task ToggleProbeAsync()
     {
-        if (string.IsNullOrWhiteSpace(Address))
+        if (_probeMonitor.IsRunning)
         {
-            StatusMessage = "Enter a host name or IP address.";
-            HasStatusError = true;
+            await StopAllAsync();
             return;
         }
 
-        if (!Intervals.Contains(IntervalMilliseconds) || !Timeouts.Contains(TimeoutMilliseconds))
+        await StartAllAsync();
+    }
+
+    [RelayCommand]
+    private async Task StartChartAsync(ProbeChart? chart)
+    {
+        if (chart is null || chart.Monitor.IsRunning)
+            return;
+
+        var request = chart.BuildRequest(TimeoutMilliseconds, IntervalMilliseconds);
+
+        if (!ProbeRequest.TryValidate(request, out var error))
         {
-            StatusMessage = "Select a valid ping interval and timeout.";
+            StatusMessage = error;
             HasStatusError = true;
             return;
         }
 
         try
         {
-            if (_pingMonitor.IsRunning)
+            await chart.Monitor.StartAsync(request);
+            chart.IsRunning = chart.Monitor.IsRunning;
+            if (chart == PrimaryChart)
             {
-                await _pingMonitor.StopAsync();
-                return;
+                IsRunning = _probeMonitor.IsRunning;
+                ProbeButtonText = IsRunning ? "Stop All" : "Start All";
+                StatusMessage = $"Probing {request.Describe()}";
+                HasStatusError = false;
             }
-
-            await _pingMonitor.StartAsync(Address, TimeoutMilliseconds, IntervalMilliseconds);
-            StatusMessage = $"Monitoring {Address.Trim()}";
-            HasStatusError = false;
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Unable to change ping monitoring state.");
-            StatusMessage = "Ping monitoring could not be started or stopped.";
+            _logger.LogError(exception, "Unable to start probe monitoring.");
+            StatusMessage = "Probe monitoring could not be started.";
             HasStatusError = true;
         }
+    }
+
+    [RelayCommand]
+    private async Task StopChartAsync(ProbeChart? chart)
+    {
+        if (chart is null)
+            return;
+
+        try
+        {
+            await chart.Monitor.StopAsync();
+            chart.IsRunning = false;
+            if (chart == PrimaryChart)
+            {
+                IsRunning = _probeMonitor.IsRunning;
+                ProbeButtonText = IsRunning ? "Stop All" : "Start All";
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to stop probe monitoring.");
+        }
+    }
+
+    [RelayCommand]
+    private void ClearChart(ProbeChart? chart)
+    {
+        if (chart is null)
+            return;
+
+        chart.Monitor.History.Clear();
+        chart.HistoryVersion++;
+        chart.StatusMessage = "Ready";
+        chart.HasError = false;
+        if (chart == PrimaryChart)
+        {
+            CurrentValue = "-- ms";
+            ConnectTime = "-- ms";
+            DnsTime = "-- ms";
+            TlsTime = "-- ms";
+            FirstByteTime = "-- ms";
+            AddressCountText = "--";
+            UpdateStatistics();
+        }
+    }
+
+    [RelayCommand]
+    private async Task StartAllAsync()
+    {
+        foreach (var chart in Charts)
+        {
+            if (chart.Monitor.IsRunning)
+                continue;
+
+            var request = chart.BuildRequest(TimeoutMilliseconds, IntervalMilliseconds);
+            if (!ProbeRequest.TryValidate(request, out _))
+                continue;
+
+            try
+            {
+                await chart.Monitor.StartAsync(request);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Unable to start probe monitoring.");
+            }
+            finally
+            {
+                chart.IsRunning = chart.Monitor.IsRunning;
+            }
+        }
+
+        IsRunning = _probeMonitor.IsRunning;
+        ProbeButtonText = IsRunning ? "Stop All" : "Start All";
+        if (IsRunning)
+        {
+            StatusMessage = $"Probing {Charts[0].Target}";
+            HasStatusError = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task StopAllAsync()
+    {
+        foreach (var chart in Charts)
+        {
+            try
+            {
+                await chart.Monitor.StopAsync();
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Unable to stop probe monitoring.");
+            }
+            finally
+            {
+                chart.IsRunning = false;
+            }
+        }
+
+        IsRunning = false;
+        ProbeButtonText = "Start All";
+    }
+
+    [RelayCommand]
+    private void ClearAll()
+    {
+        foreach (var chart in Charts)
+        {
+            chart.Monitor.History.Clear();
+            chart.HistoryVersion++;
+            chart.StatusMessage = "Ready";
+            chart.HasError = false;
+        }
+        CurrentValue = "-- ms";
+        ConnectTime = "-- ms";
+        DnsTime = "-- ms";
+        TlsTime = "-- ms";
+        FirstByteTime = "-- ms";
+        AddressCountText = "--";
+        StatusMessage = "History cleared. Probe data is kept in memory only.";
+        HasStatusError = false;
+        UpdateStatistics();
     }
 
     [RelayCommand]
@@ -130,28 +438,112 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void ClearHistory()
+    private async Task ExportHistoryAsync()
     {
-        _pingMonitor.History.Clear();
-        HistoryVersion++;
-        CurrentPing = "-- ms";
-        StatusMessage = "History cleared. Ping data is kept in memory only.";
-        HasStatusError = false;
-        UpdateStatistics();
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+            FileName = "visualping-history.csv"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            await using var writer = new StreamWriter(dialog.FileName);
+            await writer.WriteLineAsync("Chart,Target,Timestamp,Kind,Success,LatencyMs,DnsMs,ConnectMs,TlsMs,FirstByteMs,AddressCount,StatusCode,Error");
+
+            var exportedCount = 0;
+            for (var chartIndex = 0; chartIndex < Charts.Count; chartIndex++)
+            {
+                var chart = Charts[chartIndex];
+                foreach (var sample in chart.Monitor.History)
+                {
+                    await writer.WriteLineAsync(string.Join(",", new[]
+                    {
+                        (chartIndex + 1).ToString(),
+                        CsvEscape(chart.Target),
+                        sample.Timestamp.ToString("o"),
+                        sample.Kind.ToString(),
+                        sample.IsSuccess.ToString(),
+                        FormatCsv(sample.LatencyMilliseconds),
+                        FormatCsv(sample.DnsMilliseconds),
+                        FormatCsv(sample.ConnectMilliseconds),
+                        FormatCsv(sample.TlsMilliseconds),
+                        FormatCsv(sample.FirstByteMilliseconds),
+                        sample.AddressCount?.ToString() ?? string.Empty,
+                        sample.StatusCode?.ToString() ?? string.Empty,
+                        CsvEscape(sample.Error)
+                    }));
+                    exportedCount++;
+                }
+            }
+
+            StatusMessage = $"Exported {exportedCount} samples from {Charts.Count} charts to {dialog.FileName}.";
+            HasStatusError = false;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to export history.");
+            StatusMessage = "History could not be exported.";
+            HasStatusError = true;
+        }
+    }
+
+    private static string FormatCsv(double? value) => value.HasValue ? value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
+    private static string CsvEscape(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
+            return $"\"{value.Replace("\"", "\"\"")}\"";
+
+        return value;
     }
 
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
+        var primary = PrimaryChart;
         var settings = new PingSettings
         {
-            Address = Address,
+            Address = primary?.Address ?? "127.0.0.1",
             IntervalMilliseconds = IntervalMilliseconds,
             TimeoutMilliseconds = TimeoutMilliseconds,
             HistoryCapacity = HistoryCapacity,
             AutoStart = AutoStart,
             ShowGrid = ShowGrid,
-            AlwaysOnTop = AlwaysOnTop
+            AlwaysOnTop = AlwaysOnTop,
+            PixelSize = PixelSize,
+            LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
+            LastProbe = primary?.SelectedProbe ?? SelectedProbe,
+            HttpsColorMetric = SelectedHttpsMetric,
+            ColourScale = SelectedColourScale,
+            ShowHttpsPhases = primary?.ShowHttpsPhases ?? false,
+            TcpHost = primary?.TcpHost ?? "127.0.0.1",
+            TcpPort = primary?.TcpPort ?? 80,
+            HttpsUrl = primary?.HttpsUrl ?? "https://example.com/",
+            DnsHost = primary?.DnsHost ?? "example.com",
+            DnsServer = primary?.DnsServer ?? string.Empty,
+            JitterHost = primary?.JitterHost ?? "127.0.0.1",
+            JitterPort = primary?.JitterPort ?? 5060,
+            Charts = Charts.Select(chart => new ChartSettings
+            {
+                ProbeKind = chart.SelectedProbe,
+                Address = chart.Address,
+                TcpHost = chart.TcpHost,
+                TcpPort = chart.TcpPort,
+                HttpsUrl = chart.HttpsUrl,
+                DnsHost = chart.DnsHost,
+                DnsServer = chart.DnsServer,
+                JitterHost = chart.JitterHost,
+                JitterPort = chart.JitterPort,
+                HistoryCapacity = chart.Monitor.History.Capacity,
+                ShowHttpsPhases = chart.ShowHttpsPhases
+            }).ToList()
         };
 
         try
@@ -180,13 +572,93 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (settings is null)
                 return;
 
-            Address = string.IsNullOrWhiteSpace(settings.Address) ? "10.7.1.1" : settings.Address.Trim();
+            await StopAllAsync();
+
             IntervalMilliseconds = Intervals.Contains(settings.IntervalMilliseconds) ? settings.IntervalMilliseconds : 1000;
             TimeoutMilliseconds = Timeouts.Contains(settings.TimeoutMilliseconds) ? settings.TimeoutMilliseconds : 1000;
-            ResizeHistory(settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : HistoryCapacity);
             AutoStart = settings.AutoStart;
             ShowGrid = settings.ShowGrid;
             AlwaysOnTop = settings.AlwaysOnTop;
+            PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4;
+            LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
+            SelectedHttpsMetric = settings.HttpsColorMetric;
+            SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
+
+            var loadedCharts = settings.Charts is { Count: > 0 }
+                ? settings.Charts
+                : new List<ChartSettings>
+                {
+                    new ChartSettings
+                    {
+                        ProbeKind = settings.LastProbe,
+                        Address = settings.Address,
+                        TcpHost = settings.TcpHost,
+                        TcpPort = settings.TcpPort,
+                        HttpsUrl = settings.HttpsUrl,
+                        DnsHost = settings.DnsHost,
+                        DnsServer = settings.DnsServer,
+                        JitterHost = settings.JitterHost,
+                        JitterPort = settings.JitterPort,
+                        HistoryCapacity = settings.HistoryCapacity,
+                        ShowHttpsPhases = settings.ShowHttpsPhases
+                    }
+                };
+
+            while (Charts.Count > 1)
+            {
+                var extraChart = Charts[Charts.Count - 1];
+                Charts.RemoveAt(Charts.Count - 1);
+                extraChart.Dispose();
+            }
+
+            int NormalizeCapacity(int capacity) => capacity is >= 100 and <= 50000 ? capacity : (settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : 50000);
+
+            if (PrimaryChart is { } primary)
+            {
+                var primarySettings = loadedCharts[0];
+                var primaryCapacity = NormalizeCapacity(primarySettings.HistoryCapacity);
+                primary.Monitor.History.Resize(primaryCapacity);
+                primary.HistoryCapacityText = primaryCapacity.ToString();
+                primary.Address = string.IsNullOrWhiteSpace(primarySettings.Address) ? "127.0.0.1" : primarySettings.Address.Trim();
+                primary.TcpHost = string.IsNullOrWhiteSpace(primarySettings.TcpHost) ? "127.0.0.1" : primarySettings.TcpHost.Trim();
+                primary.TcpPort = primarySettings.TcpPort is >= 1 and <= 65535 ? primarySettings.TcpPort : 80;
+                primary.HttpsUrl = string.IsNullOrWhiteSpace(primarySettings.HttpsUrl) ? "https://example.com/" : primarySettings.HttpsUrl;
+                primary.DnsHost = string.IsNullOrWhiteSpace(primarySettings.DnsHost) ? "example.com" : primarySettings.DnsHost;
+                primary.DnsServer = primarySettings.DnsServer ?? string.Empty;
+                primary.JitterHost = string.IsNullOrWhiteSpace(primarySettings.JitterHost) ? "127.0.0.1" : primarySettings.JitterHost;
+                primary.JitterPort = primarySettings.JitterPort is >= 1 and <= 65535 ? primarySettings.JitterPort : 5060;
+                primary.ShowHttpsPhases = primarySettings.ShowHttpsPhases;
+                primary.SelectedProbe = Enum.IsDefined(primarySettings.ProbeKind) ? primarySettings.ProbeKind : ProbeKind.Ping;
+            }
+
+            for (var i = 1; i < loadedCharts.Count; i++)
+            {
+                var chartSettings = loadedCharts[i];
+                var capacity = NormalizeCapacity(chartSettings.HistoryCapacity);
+                var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+                var chart = new ProbeChart(monitor, string.Empty)
+                {
+                    IsRemovable = true
+                };
+                chart.Address = string.IsNullOrWhiteSpace(chartSettings.Address) ? "127.0.0.1" : chartSettings.Address.Trim();
+                chart.TcpHost = string.IsNullOrWhiteSpace(chartSettings.TcpHost) ? "127.0.0.1" : chartSettings.TcpHost.Trim();
+                chart.TcpPort = chartSettings.TcpPort is >= 1 and <= 65535 ? chartSettings.TcpPort : 80;
+                chart.HttpsUrl = string.IsNullOrWhiteSpace(chartSettings.HttpsUrl) ? "https://example.com/" : chartSettings.HttpsUrl;
+                chart.DnsHost = string.IsNullOrWhiteSpace(chartSettings.DnsHost) ? "example.com" : chartSettings.DnsHost;
+                chart.DnsServer = chartSettings.DnsServer ?? string.Empty;
+                chart.JitterHost = string.IsNullOrWhiteSpace(chartSettings.JitterHost) ? "127.0.0.1" : chartSettings.JitterHost;
+                chart.JitterPort = chartSettings.JitterPort is >= 1 and <= 65535 ? chartSettings.JitterPort : 5060;
+                chart.HistoryCapacityText = capacity.ToString();
+                chart.ShowHttpsPhases = chartSettings.ShowHttpsPhases;
+                chart.SelectedProbe = Enum.IsDefined(chartSettings.ProbeKind) ? chartSettings.ProbeKind : ProbeKind.Ping;
+                monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
+                WireChart(chart);
+                Charts.Add(chart);
+            }
+
+            HistoryCapacity = settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : HistoryCapacity;
+            HistoryCapacityText = HistoryCapacity.ToString();
+
             StatusMessage = "Settings loaded.";
             HasStatusError = false;
         }
@@ -201,17 +673,157 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Exit() => _applicationService.Shutdown();
 
-    private void OnSampleReceived(object? sender, PingSample sample)
+    [RelayCommand]
+    private void AddProbe()
+    {
+        var monitor = new ProbeMonitorService(new ProbeHistory(HistoryCapacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+        var chart = new ProbeChart(monitor, string.Empty);
+        chart.SelectedProbe = ProbeKind.Ping;
+        chart.Address = string.Empty;
+        chart.TcpHost = string.Empty;
+        chart.TcpPort = 0;
+        chart.HttpsUrl = string.Empty;
+        chart.DnsHost = string.Empty;
+        chart.DnsServer = string.Empty;
+        chart.JitterHost = string.Empty;
+        chart.JitterPort = 0;
+        chart.Target = string.Empty;
+
+        WireChart(chart);
+        Charts.Add(chart);
+    }
+
+    [RelayCommand]
+    private async Task RemoveProbeAsync(ProbeChart? chart)
+    {
+        if (chart is null || Charts.Count <= 1 || chart == PrimaryChart)
+            return;
+
+        await chart.Monitor.StopAsync();
+        Charts.Remove(chart);
+        chart.Dispose();
+    }
+
+    [RelayCommand]
+    private void OpenChartSettings(ProbeChart? chart)
+    {
+        if (chart is null)
+            return;
+
+        var window = new ProbeSettingsWindow
+        {
+            DataContext = chart,
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        window.ShowDialog();
+    }
+
+    private void WireChart(ProbeChart chart)
+    {
+        chart.Monitor.SampleReceived += (_, sample) => _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+                return;
+            chart.HistoryVersion++;
+            var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
+            chart.HasError = !sample.IsSuccess || thresholdExceeded;
+            chart.StatusMessage = !sample.IsSuccess
+                ? $"{sample.Error}".Trim()
+                : thresholdExceeded
+                    ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
+                    : "OK";
+        });
+        chart.Monitor.StateChanged += (_, _) => _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+                return;
+            chart.IsRunning = chart.Monitor.IsRunning;
+        });
+    }
+
+    private void SortCharts()
+    {
+        if (Charts.Count <= 1)
+            return;
+
+        var primary = Charts[0];
+        var rest = Charts.Skip(1).ToList();
+
+        rest = ChartSortMode switch
+        {
+            ChartSortMode.Target => rest.OrderBy(c => c.Target).ToList(),
+            ChartSortMode.ProbeType => rest.OrderBy(c => c.SelectedProbe).ThenBy(c => c.Target).ToList(),
+            _ => rest
+        };
+
+        Charts.Clear();
+        Charts.Add(primary);
+        foreach (var chart in rest)
+            Charts.Add(chart);
+    }
+
+
+    private async Task StopAsync()
+    {
+        try
+        {
+            foreach (var chart in Charts)
+                await chart.Monitor.StopAsync();
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to stop probe monitoring.");
+        }
+    }
+
+    private async Task StopForProbeChangeAsync()
+    {
+        await StopAsync();
+        foreach (var chart in Charts)
+        {
+            chart.Monitor.History.Clear();
+            chart.StatusMessage = "Ready";
+            chart.HasError = false;
+        }
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
+        CurrentValue = "-- ms";
+        ConnectTime = "-- ms";
+        DnsTime = "-- ms";
+        TlsTime = "-- ms";
+        FirstByteTime = "-- ms";
+        AddressCountText = "--";
+        UpdateStatistics();
+    }
+
+    private void OnSampleReceived(object? sender, ProbeSample sample)
     {
         _dispatcher.Invoke(() =>
         {
             if (_disposed)
                 return;
 
-            HistoryVersion++;
-            CurrentPing = FormatCurrentPing(sample);
-            HasStatusError = !sample.IsSuccess;
-            StatusMessage = sample.IsSuccess ? $"Monitoring {Address.Trim()}" : CurrentPing;
+            if (PrimaryChart is { } primaryChart)
+            {
+                primaryChart.HistoryVersion++;
+                var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
+                primaryChart.HasError = !sample.IsSuccess || thresholdExceeded;
+                primaryChart.StatusMessage = !sample.IsSuccess
+                    ? $"{sample.Error}".Trim()
+                    : thresholdExceeded
+                        ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
+                        : "OK";
+            }
+
+            CurrentValue = FormatCurrentValue(sample);
+            var globalThresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
+            HasStatusError = !sample.IsSuccess || globalThresholdExceeded;
+            StatusMessage = !sample.IsSuccess
+                ? $"{CurrentValue} {sample.Error}".Trim()
+                : globalThresholdExceeded
+                    ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
+                    : $"Probing {DescribeCurrentTarget()}".TrimEnd();
+            UpdateExtraStatistics();
             UpdateStatistics();
         });
     }
@@ -223,44 +835,120 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_disposed)
                 return;
 
-            IsRunning = _pingMonitor.IsRunning;
-            PingButtonText = IsRunning ? "Stop Ping" : "Start Ping";
+            IsRunning = _probeMonitor.IsRunning;
+            ProbeButtonText = IsRunning ? "Stop All" : "Start All";
+            if (PrimaryChart is { } primaryChart)
+            {
+                primaryChart.IsRunning = IsRunning;
+            }
 
             if (!HasStatusError)
-                StatusMessage = IsRunning ? $"Monitoring {Address.Trim()}" : "Ready";
+                StatusMessage = IsRunning ? $"Probing {DescribeCurrentTarget()}" : "Ready";
         });
+    }
+
+    public string CurrentProbeTarget => DescribeCurrentTarget();
+
+    private string DescribeCurrentTarget()
+    {
+        var primary = PrimaryChart;
+        return SelectedProbe switch
+        {
+            ProbeKind.Ping => (primary?.Address ?? "127.0.0.1").Trim(),
+            ProbeKind.Tcp => $"{(primary?.TcpHost ?? "127.0.0.1").Trim()}:{(primary?.TcpPort ?? 80)}",
+            ProbeKind.Https => (primary?.HttpsUrl ?? "https://example.com/").Trim(),
+            ProbeKind.Dns => string.IsNullOrWhiteSpace(primary?.DnsServer) ? (primary?.DnsHost ?? "example.com").Trim() : $"{(primary?.DnsHost ?? "example.com").Trim()} via {(primary?.DnsServer ?? string.Empty).Trim()}",
+            ProbeKind.Jitter => $"{(primary?.JitterHost ?? "127.0.0.1").Trim()}:{(primary?.JitterPort ?? 5060)}",
+            _ => "127.0.0.1"
+        };
+    }
+
+    private void BumpChartVersions()
+    {
+        foreach (var chart in Charts)
+            chart.HistoryVersion++;
+    }
+
+    private static void CopyChartConfiguration(ProbeChart target, ProbeChart source)
+    {
+        target.SelectedProbe = source.SelectedProbe;
+        target.Address = source.Address;
+        target.TcpHost = source.TcpHost;
+        target.TcpPort = source.TcpPort;
+        target.HttpsUrl = source.HttpsUrl;
+        target.DnsHost = source.DnsHost;
+        target.DnsServer = source.DnsServer;
+        target.JitterHost = source.JitterHost;
+        target.JitterPort = source.JitterPort;
     }
 
     private void ResizeHistory(int capacity)
     {
-        _pingMonitor.History.Resize(capacity);
+        foreach (var chart in Charts)
+        {
+            chart.Monitor.History.Resize(capacity);
+            chart.HistoryCapacityText = capacity.ToString();
+            chart.HistoryVersion++;
+        }
         HistoryCapacity = capacity;
         HistoryCapacityText = capacity.ToString();
-        HistoryVersion++;
         UpdateStatistics();
     }
 
     private void UpdateStatistics()
     {
-        var statistics = _pingMonitor.History.GetStatistics();
-        PingCount = statistics.SuccessfulCount > 0 ? statistics.SuccessfulCount.ToString("N0") : "--";
-        AveragePing = statistics.SuccessfulCount > 0 ? $"{statistics.AverageLatency:F1} ms" : "-- ms";
+        var statistics = _probeMonitor.History.GetStatistics();
+        SampleCount = statistics.Count > 0 ? statistics.Count.ToString("N0") : "--";
+        AverageValue = statistics.SuccessfulCount > 0 ? $"{statistics.AverageLatency:F1} ms" : "-- ms";
         PacketLoss = $"{statistics.PacketLossPercent:F1}%";
         Duration = statistics.Duration.TotalHours >= 1
             ? statistics.Duration.ToString(@"hh\:mm\:ss")
             : statistics.Duration.ToString(@"mm\:ss");
-        HistorySummary = $"{statistics.Count:N0} / {statistics.Capacity:N0} samples in memory";
     }
 
-    private static string FormatCurrentPing(PingSample sample)
+    private void UpdateExtraStatistics()
+    {
+        var latest = _probeMonitor.History.GetLatest(1);
+        var sample = latest.Length > 0 ? latest[0] : null;
+
+        ConnectTime = FormatMilliseconds(sample?.ConnectMilliseconds);
+        DnsTime = FormatMilliseconds(sample?.DnsMilliseconds);
+        TlsTime = FormatMilliseconds(sample?.TlsMilliseconds);
+        FirstByteTime = FormatMilliseconds(sample?.FirstByteMilliseconds);
+        AddressCountText = sample?.AddressCount is int count ? count.ToString("N0") : "--";
+    }
+
+    private void UpdateLegend()
+    {
+        LegendItems.Clear();
+
+        foreach (var item in ProbeColourMap.GetLegend(SelectedProbe, SelectedHttpsMetric, SelectedColourScale))
+        {
+            var brush = new SolidColorBrush(item.Color);
+            brush.Freeze();
+            LegendItems.Add(new LegendItem(item.Label, brush, item.ShowSwatch));
+        }
+    }
+
+    private static string FormatMilliseconds(double? value) => value.HasValue ? $"{value.Value:F1} ms" : "-- ms";
+
+    private static string FormatCurrentValue(ProbeSample sample)
     {
         if (sample.IsSuccess)
-            return $"{sample.RoundtripTime} ms";
+            return sample.LatencyMilliseconds.HasValue ? $"{sample.LatencyMilliseconds.Value:F1} ms" : "-- ms";
 
-        return sample.Status switch
+        return sample.Kind switch
         {
-            IPStatus.TimedOut => "Timed out",
-            IPStatus.Unknown => "Error",
+            ProbeKind.Ping => sample.PingStatus switch
+            {
+                IPStatus.TimedOut => "Timed out",
+                IPStatus.DestinationNetworkUnreachable => "Network unreachable",
+                IPStatus.DestinationHostUnreachable => "Host unreachable",
+                _ => "Failed"
+            },
+            ProbeKind.Https => sample.StatusCode.HasValue ? $"HTTP {sample.StatusCode}" : "Failed",
+            ProbeKind.Dns => "No answer",
+            ProbeKind.Jitter => "Send failed",
             _ => "Failed"
         };
     }
@@ -271,8 +959,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
-        _pingMonitor.SampleReceived -= OnSampleReceived;
-        _pingMonitor.StateChanged -= OnStateChanged;
-        _pingMonitor.StopAsync().GetAwaiter().GetResult();
+        _probeMonitor.SampleReceived -= OnSampleReceived;
+        _probeMonitor.StateChanged -= OnStateChanged;
+        foreach (var chart in Charts)
+        {
+            chart.Monitor.StopAsync().GetAwaiter().GetResult();
+            chart.Dispose();
+        }
     }
 }

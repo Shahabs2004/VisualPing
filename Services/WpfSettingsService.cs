@@ -1,7 +1,5 @@
 using System.IO;
 using System.Text;
-using System.Xml;
-using System.Xml.Serialization;
 using Microsoft.Win32;
 using VisualPing.Models;
 
@@ -9,8 +7,6 @@ namespace VisualPing.Services;
 
 public sealed class WpfSettingsService : ISettingsService
 {
-    private const int MaximumSettingsFileBytes = 1_000_000;
-
     public async Task<bool> SaveAsync(PingSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -25,10 +21,7 @@ public sealed class WpfSettingsService : ISettingsService
         if (dialog.ShowDialog() != true)
             return false;
 
-        var serializer = new XmlSerializer(typeof(PingSettings));
-        using var writer = new StringWriter();
-        serializer.Serialize(writer, settings);
-        await File.WriteAllTextAsync(dialog.FileName, writer.ToString(), Encoding.UTF8);
+        await File.WriteAllTextAsync(dialog.FileName, SettingsXml.Serialize(settings), Encoding.UTF8);
         return true;
     }
 
@@ -43,18 +36,11 @@ public sealed class WpfSettingsService : ISettingsService
             return null;
 
         await using var stream = File.OpenRead(dialog.FileName);
-        if (stream.Length > MaximumSettingsFileBytes)
+
+        if (stream.Length > SettingsXml.MaximumSettingsFileBytes)
             throw new InvalidDataException("The settings file is too large.");
 
         using var reader = new StreamReader(stream);
-        using var xmlReader = XmlReader.Create(reader, new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null
-        });
-
-        var serializer = new XmlSerializer(typeof(PingSettings));
-        return serializer.Deserialize(xmlReader) as PingSettings
-            ?? throw new InvalidDataException("The settings file is empty or invalid.");
+        return SettingsXml.Deserialize(await reader.ReadToEndAsync());
     }
 }

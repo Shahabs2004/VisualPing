@@ -2,11 +2,27 @@ namespace VisualPing.Models;
 
 public sealed class PingSettings
 {
-    public string Address { get; set; } = "10.7.1.1";
+    public string Address { get; set; } = "127.0.0.1";
     public int IntervalMilliseconds { get; set; } = 1000;
     public int TimeoutMilliseconds { get; set; } = 1000;
     public int HistoryCapacity { get; set; } = 50000;
     public bool AutoStart { get; set; }
     public bool ShowGrid { get; set; } = true;
     public bool AlwaysOnTop { get; set; }
+    public int PixelSize { get; set; } = 4;
+    public int LatencyThresholdMilliseconds { get; set; }
+
+    public ProbeKind LastProbe { get; set; } = ProbeKind.Ping;
+    public HttpsColorMetric HttpsColorMetric { get; set; } = HttpsColorMetric.Total;
+    public ColourScale ColourScale { get; set; } = ColourScale.Default;
+    public bool ShowHttpsPhases { get; set; }
+    public string TcpHost { get; set; } = "127.0.0.1";
+    public int TcpPort { get; set; } = 80;
+    public string HttpsUrl { get; set; } = "https://example.com/";
+    public string DnsHost { get; set; } = "example.com";
+    public string DnsServer { get; set; } = string.Empty;
+    public string JitterHost { get; set; } = "127.0.0.1";
+    public int JitterPort { get; set; } = 5060;
+
+    public List<ChartSettings> Charts { get; set; } = new();
 }

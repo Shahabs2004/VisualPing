@@ -22,6 +22,7 @@
             <SolidColorBrush x:Key="Accent" Color="{StaticResource AccentColor}" />
             <SolidColorBrush x:Key="Danger" Color="{StaticResource DangerColor}" />
             <SolidColorBrush x:Key="Border" Color="{StaticResource BorderColor}" />
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
@@ -64,16 +65,6 @@
                 </Style.Triggers>
             </Style>
 
-            <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
-                <Setter Property="TextWrapping" Value="Wrap" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding HasStatusError}" Value="True">
-                        <Setter Property="Foreground" Value="{StaticResource Danger}" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-
             <Style TargetType="GroupBox">
                 <Setter Property="Background" Value="{StaticResource Surface}" />
                 <Setter Property="BorderBrush" Value="{StaticResource Border}" />
@@ -86,7 +77,7 @@
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="10"
-                                    Padding="14">
+                                    Padding="12">
                                 <StackPanel>
                                     <ContentPresenter Content="{TemplateBinding Header}" Margin="0,0,0,10" />
                                     <ContentPresenter Content="{TemplateBinding Content}" />
@@ -144,7 +135,7 @@
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-                <Setter Property="Margin" Value="0,5,0,0" />
+                <Setter Property="Margin" Value="0,3,0,0" />
             </Style>
 
             <Style x:Key="ButtonFocusVisual" TargetType="Control">

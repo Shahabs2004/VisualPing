@@ -5,9 +5,11 @@
         xmlns:viewModels="clr-namespace:VisualPing.ViewModels"
         Title="Visual Ping Monitor"
         Width="960"
-        Height="680"
+        Height="720"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
         MinWidth="420"
-        MinHeight="480"
+        MinHeight="520"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize"
         Background="{StaticResource WindowBackground}"
@@ -35,26 +37,15 @@
                                Style="{StaticResource MutedText}"
                                Margin="0,2,0,0" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Save Settings"
-                            Command="{Binding SaveSettingsCommand}"
-                            Style="{StaticResource SecondaryButton}"
-                            Margin="0,0,8,0" />
-                    <Button Content="Load Settings"
-                            Command="{Binding LoadSettingsCommand}"
-                            Style="{StaticResource SecondaryButton}"
-                            Margin="0,0,8,0" />
-                    <Button Content="Exit"
-                            Command="{Binding ExitCommand}"
-                            Style="{StaticResource SecondaryButton}" />
-                </StackPanel>
+
             </WrapPanel>
         </Border>
 
         <ScrollViewer x:Name="contentScroll"
                       Grid.Row="1"
-                      VerticalScrollBarVisibility="Disabled"
-                      HorizontalScrollBarVisibility="Disabled">
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      FocusVisualStyle="{x:Null}">
             <Grid x:Name="contentGrid" Margin="20">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
@@ -76,26 +67,161 @@
                         CornerRadius="10"
                         ClipToBounds="True">
                     <Grid>
-                        <controls:PingGraphControl x:Name="pingGraph"
-                                                  History="{Binding History}"
-                                                  RefreshTrigger="{Binding HistoryVersion}"
-                                                  ShowGrid="{Binding ShowGrid}"
-                                                  TimeoutMilliseconds="{Binding TimeoutMilliseconds}" />
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ItemsControl x:Name="chartsItemsControl"
+                                      ItemsSource="{Binding Charts}"
+                                      Grid.Row="0"
+                                      Margin="0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" Columns="{Binding Charts.Count}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource Border}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Margin="4"
+                                            Background="Black">
+                                        <Grid>
+                                            <controls:ProbeHeatmapControl
+                                                                         History="{Binding History}"
+                                                                         RefreshTrigger="{Binding HistoryVersion}"
+                                                                         ShowGrid="{Binding DataContext.ShowGrid, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                         TimeoutMilliseconds="{Binding DataContext.TimeoutMilliseconds, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                         IntervalMilliseconds="{Binding DataContext.IntervalMilliseconds, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                         ProbeKind="{Binding SelectedProbe}"
+                                                                         HttpsMetric="{Binding DataContext.SelectedHttpsMetric, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                         PixelSize="{Binding DataContext.PixelSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                         ColourScale="{Binding DataContext.SelectedColourScale, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                         ShowHttpsPhases="{Binding ShowHttpsPhases}"
+                                                                         AutomationProperties.Name="Probe heatmap" />
+                                            <Grid x:Name="chartHoverPanel"
+                                                  Margin="4"
+                                                  HorizontalAlignment="Stretch"
+                                                  VerticalAlignment="Top">
+                                                <Grid.Style>
+                                                    <Style TargetType="Grid">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Grid.Style>
+                                                <Rectangle Fill="#80000000"
+                                                           RadiusX="6"
+                                                           RadiusY="6"
+                                                           IsHitTestVisible="False" />
+                                                <Grid Margin="6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Target}"
+                                                                   Foreground="White"
+                                                                   FontSize="16"
+                                                                   FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding SampleSummary}"
+                                                                   Foreground="#CBD5E1"
+                                                                   FontSize="11"
+                                                                   Margin="0,2,0,0" />
+                                                        <TextBlock Text="{Binding StatusMessage}"
+                                                                   FontSize="11"
+                                                                   Margin="0,2,0,0">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="#4ADE80" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#F87171" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Button Content="▶"
+                                                                    FontFamily="Segoe UI Symbol"
+                                                                    ToolTip="Start"
+                                                                    Command="{Binding DataContext.StartChartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Margin="0,0,4,0"
+                                                                    Padding="6,2"
+                                                                    MinWidth="0">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="⏹"
+                                                                    FontFamily="Segoe UI Symbol"
+                                                                    ToolTip="Stop"
+                                                                    Command="{Binding DataContext.StopChartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Margin="0,0,4,0"
+                                                                    Padding="6,2"
+                                                                    MinWidth="0">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Content="🗑"
+                                                                    FontFamily="Segoe UI Symbol"
+                                                                    ToolTip="Clear"
+                                                                    Command="{Binding DataContext.ClearChartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Margin="0,0,4,0"
+                                                                    Padding="6,2"
+                                                                    MinWidth="0" />
+                                                            <Button Content="⚙"
+                                                                    FontFamily="Segoe UI Symbol"
+                                                                    ToolTip="Settings"
+                                                                    Command="{Binding DataContext.OpenChartSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Margin="0,0,4,0"
+                                                                    Padding="6,2"
+                                                                    MinWidth="0" />
+                                                            <Button Content="✕"
+                                                                    FontFamily="Segoe UI Symbol"
+                                                                    ToolTip="Remove probe"
+                                                                    Command="{Binding DataContext.RemoveProbeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}"
+                                                                    Padding="6,2"
+                                                                    MinWidth="0" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Grid>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
-                        <Border x:Name="historyOverlay"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Top"
-                                Margin="12"
-                                Background="#66000000"
-                                CornerRadius="5"
-                                Padding="8,4"
-                                IsHitTestVisible="False">
-                            <TextBlock Text="{Binding HistorySummary}"
-                                       Foreground="#E2E8F0"
-                                       FontSize="11" />
-                        </Border>
-
-                        <TextBlock Text="Start monitoring to see ping history"
+                        <TextBlock Text="Start monitoring to see probe history"
                                    Foreground="#94A3B8"
                                    FontSize="14"
                                    HorizontalAlignment="Center"
@@ -105,7 +231,7 @@
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HistoryVersion}" Value="0">
+                                        <DataTrigger Binding="{Binding Charts[0].HistoryVersion}" Value="0">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsPureDisplay}" Value="True">
@@ -115,54 +241,162 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+
+                        <Border x:Name="legendBorder"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Bottom"
+                                Margin="10"
+                                Background="#99000000"
+                                CornerRadius="5"
+                                Padding="8,5"
+                                IsHitTestVisible="False">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPureDisplay}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <ItemsControl ItemsSource="{Binding LegendItems}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                            <Rectangle Width="9"
+                                                       Height="9"
+                                                       Fill="{Binding Swatch}"
+                                                       VerticalAlignment="Center"
+                                                       Visibility="{Binding ShowSwatch, Converter={StaticResource BoolToVisibility}}" />
+                                            <TextBlock Text="{Binding Label}"
+                                                       Foreground="#E2E8F0"
+                                                       FontSize="11"
+                                                       Margin="5,0,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
                     </Grid>
                 </Border>
 
-                <StackPanel x:Name="sidePanel" Grid.Row="0" Grid.Column="1" Width="240">
-                    <GroupBox Header="Statistics" MinWidth="220" Margin="0,0,0,12">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                <ScrollViewer x:Name="sideScroll"
+                              Grid.Row="0"
+                              Grid.Column="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="sidePanel">
+                    <GroupBox Header="Statistics" MinWidth="200" Margin="0,0,0,12">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding CountLabel}" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding SampleCount}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding CurrentLabel}" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding CurrentValue}" Style="{StaticResource CurrentPingText}" />
+                            </Grid>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding AverageLabel}" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding AverageValue}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding LossLabel}" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding PacketLoss}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Duration" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Duration}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
 
-                            <TextBlock Grid.Row="0" Text="Ping Count" Style="{StaticResource StatisticLabel}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding PingCount}" Style="{StaticResource StatisticValue}" />
-                            <TextBlock Grid.Row="1" Text="Current Ping" Style="{StaticResource StatisticLabel}" Margin="0,6,0,0" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentPing}" Style="{StaticResource CurrentPingText}" Margin="0,6,0,0" />
-                            <TextBlock Grid.Row="2" Text="Average Ping" Style="{StaticResource StatisticLabel}" Margin="0,6,0,0" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding AveragePing}" Style="{StaticResource StatisticValue}" Margin="0,6,0,0" />
-                            <TextBlock Grid.Row="3" Text="Packet Loss" Style="{StaticResource StatisticLabel}" Margin="0,6,0,0" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PacketLoss}" Style="{StaticResource StatisticValue}" Margin="0,6,0,0" />
-                            <TextBlock Grid.Row="4" Text="Duration" Style="{StaticResource StatisticLabel}" Margin="0,6,0,0" />
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Duration}" Style="{StaticResource StatisticValue}" Margin="0,6,0,0" />
-                        </Grid>
+                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="DNS" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding DnsTime}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="TCP Connect" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ConnectTime}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="TLS" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding TlsTime}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="First Byte" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding FirstByteTime}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+
+                            <Grid Margin="0,6,0,0" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Addresses" Style="{StaticResource StatisticLabel}" />
+                                <TextBlock Grid.Column="1" Text="{Binding AddressCountText}" Style="{StaticResource StatisticValue}" />
+                            </Grid>
+                        </StackPanel>
                     </GroupBox>
 
-                    <GroupBox Header="Quick Settings">
+                    <GroupBox Header="Global Settings">
                         <StackPanel>
+                            <TextBlock Text="Timing"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,4" />
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Ping Interval (ms)"
+                                <TextBlock Text="Interval (ms)"
                                            Style="{StaticResource StatisticLabel}"
                                            Margin="0,0,8,0" />
                                 <ComboBox Grid.Column="1"
                                           MinWidth="92"
                                           ItemsSource="{x:Static viewModels:MainWindowViewModel.Intervals}"
-                                          SelectedValue="{Binding IntervalMilliseconds, Mode=TwoWay}" />
+                                          SelectedValue="{Binding IntervalMilliseconds, Mode=TwoWay}"
+                                          AutomationProperties.Name="Probe interval milliseconds" />
                             </Grid>
-
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -174,9 +408,9 @@
                                 <ComboBox Grid.Column="1"
                                           MinWidth="92"
                                           ItemsSource="{x:Static viewModels:MainWindowViewModel.Timeouts}"
-                                          SelectedValue="{Binding TimeoutMilliseconds, Mode=TwoWay}" />
+                                          SelectedValue="{Binding TimeoutMilliseconds, Mode=TwoWay}"
+                                          AutomationProperties.Name="Probe timeout milliseconds" />
                             </Grid>
-
                             <TextBlock Text="History Capacity (100–50,000)"
                                        Style="{StaticResource StatisticLabel}"
                                        Margin="0,4,0,6" />
@@ -205,83 +439,155 @@
                                         Margin="8,0,0,0" />
                             </Grid>
 
+                            <TextBlock Text="Display"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,4" />
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Pixel Size"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.PixelSizes}"
+                                          SelectedValue="{Binding PixelSize, Mode=TwoWay}"
+                                          AutomationProperties.Name="Pixel size" />
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Colour Scale"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.ColourScales}"
+                                          SelectedItem="{Binding SelectedColourScale, Mode=TwoWay}"
+                                          AutomationProperties.Name="Colour scale" />
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="HTTPS Colour"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.HttpsMetrics}"
+                                          SelectedItem="{Binding SelectedHttpsMetric, Mode=TwoWay}"
+                                          AutomationProperties.Name="HTTPS colour metric" />
+                            </Grid>
+                            <CheckBox Content="Show Grid"
+                                      IsChecked="{Binding ShowGrid, Mode=TwoWay}" />
+
+                            <TextBlock Text="Behaviour"
+                                       FontWeight="SemiBold"
+                                       Margin="8,8,0,4" />
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Latency Alert (ms)"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <TextBox Grid.Column="1"
+                                         Width="92"
+                                         Text="{Binding LatencyThresholdMilliseconds, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         AutomationProperties.Name="Latency alert threshold" />
+                            </Grid>
                             <CheckBox Content="Auto-start on launch"
                                       IsChecked="{Binding AutoStart, Mode=TwoWay}"
                                       ToolTip="Start monitoring automatically when the application opens." />
-                            <CheckBox Content="Show Grid"
-                                      IsChecked="{Binding ShowGrid, Mode=TwoWay}" />
                             <CheckBox Content="Always on Top"
                                       IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" />
+
+                            <TextBlock Text="Layout"
+                                       FontWeight="SemiBold"
+                                       Margin="0,8,0,4" />
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Chart Layout"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.LayoutModes}"
+                                          SelectedItem="{Binding ChartLayoutMode, Mode=TwoWay}"
+                                          AutomationProperties.Name="Chart layout mode" />
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Sort"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.SortModes}"
+                                          SelectedItem="{Binding ChartSortMode, Mode=TwoWay}"
+                                          AutomationProperties.Name="Chart sort mode" />
+                            </Grid>
+
+                            <TextBlock Text="Probes"
+                                       FontWeight="SemiBold"
+                                       Margin="0,8,0,4" />
+                            <Button Content="+ Add probe"
+                                    Command="{Binding AddProbeCommand}"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="0,0,0,8" />
+                            <WrapPanel Margin="0,0,0,8">
+                                <Button Content="{Binding ProbeButtonText}"
+                                        Command="{Binding ToggleProbeCommand}"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Margin="0,0,8,6" />
+                                <Button Content="Clear All"
+                                        Command="{Binding ClearAllCommand}"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,8,6" />
+                                <Button Content="Export CSV"
+                                        Command="{Binding ExportHistoryCommand}"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,8,6" />
+                            </WrapPanel>
+
+                            <TextBlock Text="Settings"
+                                       FontWeight="SemiBold"
+                                       Margin="0,8,0,4" />
+                            <WrapPanel Margin="0,0,0,0">
+                                <Button Content="Save"
+                                        Command="{Binding SaveSettingsCommand}"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,8,6" />
+                                <Button Content="Load"
+                                        Command="{Binding LoadSettingsCommand}"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,8,6" />
+                                <Button Content="Exit"
+                                        Command="{Binding ExitCommand}"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,8,6" />
+                            </WrapPanel>
                         </StackPanel>
                     </GroupBox>
-                </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </ScrollViewer>
 
-        <Border x:Name="pingControlsBorder"
-                Grid.Row="2"
-                Background="{StaticResource Surface}"
-                BorderBrush="{StaticResource Border}"
-                BorderThickness="0,1,0,0"
-                Padding="16,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
-                         VerticalAlignment="Center"
-                         AutomationProperties.Name="Host name or IP address"
-                         ToolTip="Host name or IP address" />
-                <Button Grid.Column="1"
-                        Content="{Binding PingButtonText}"
-                        Command="{Binding TogglePingCommand}"
-                        Style="{StaticResource PrimaryButton}"
-                        Margin="10,0,0,0" />
-                <Button Grid.Column="2"
-                        Content="Clear"
-                        Command="{Binding ClearHistoryCommand}"
-                        Style="{StaticResource SecondaryButton}"
-                        Margin="8,0,0,0" />
-            </Grid>
-        </Border>
 
-        <Border x:Name="statusBorder"
-                Grid.Row="3"
-                Background="{StaticResource Surface}"
-                BorderBrush="{StaticResource Border}"
-                BorderThickness="0,1,0,0"
-                Padding="16,8">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="8" Height="8" VerticalAlignment="Center">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource Accent}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasStatusError}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource Danger}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
-                    <TextBlock Text="{Binding StatusMessage}"
-                               Style="{StaticResource StatusText}"
-                               Margin="8,0,0,0" />
-                </StackPanel>
-                <TextBlock x:Name="historySummaryText"
-                           Grid.Column="1"
-                           Text="{Binding HistorySummary}"
-                           Style="{StaticResource MutedText}"
-                           VerticalAlignment="Center"
-                           Margin="12,0,0,0" />
-            </Grid>
-        </Border>
+
     </Grid>
 </Window>

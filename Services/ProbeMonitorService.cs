@@ -1,51 +1,47 @@
 using System.Diagnostics;
-using System.Net.NetworkInformation;
 using Microsoft.Extensions.Logging;
 using VisualPing.Models;
 
 namespace VisualPing.Services;
 
-public sealed class PingMonitorService(IPingHistory history, ILogger<PingMonitorService> logger) : IPingMonitorService
+public sealed class ProbeMonitorService(IProbeHistory history, IProbeTransport transport, ILogger<ProbeMonitorService> logger)
+    : IProbeMonitorService
 {
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private CancellationTokenSource? _cancellation;
     private Task _runTask = Task.CompletedTask;
-    private Ping? _pinger;
-    private int _timeoutMilliseconds;
-    private int _intervalMilliseconds;
+    private int _timeoutMilliseconds = 1000;
+    private int _intervalMilliseconds = 1000;
     private bool _disposed;
 
-    public IPingHistory History { get; } = history ?? throw new ArgumentNullException(nameof(history));
+    public IProbeHistory History { get; } = history ?? throw new ArgumentNullException(nameof(history));
     public bool IsRunning { get; private set; }
 
-    public event EventHandler<PingSample>? SampleReceived;
+    public event EventHandler<ProbeSample>? SampleReceived;
     public event EventHandler? StateChanged;
 
-    public async Task StartAsync(string address, int timeoutMilliseconds, int intervalMilliseconds)
+    public async Task StartAsync(ProbeRequest request)
     {
-        if (string.IsNullOrWhiteSpace(address))
-            throw new ArgumentException("A ping address is required.", nameof(address));
-        if (timeoutMilliseconds <= 0)
-            throw new ArgumentOutOfRangeException(nameof(timeoutMilliseconds));
-        if (intervalMilliseconds <= 0)
-            throw new ArgumentOutOfRangeException(nameof(intervalMilliseconds));
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (!ProbeRequest.TryValidate(request, out var error))
+            throw new ArgumentException(error, nameof(request));
 
         await _lifecycleLock.WaitAsync().ConfigureAwait(false);
 
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+
             if (IsRunning)
                 return;
 
-            UpdateTiming(timeoutMilliseconds, intervalMilliseconds);
+            UpdateTiming(request.TimeoutMilliseconds, request.IntervalMilliseconds);
 
             var cancellation = new CancellationTokenSource();
-            var pinger = new Ping();
             _cancellation = cancellation;
-            _pinger = pinger;
             SetRunning(true);
-            _runTask = RunAsync(address.Trim(), pinger, cancellation.Token);
+            _runTask = RunAsync(request, cancellation.Token);
         }
         finally
         {
@@ -67,8 +63,6 @@ public sealed class PingMonitorService(IPingHistory history, ILogger<PingMonitor
                 await _runTask.ConfigureAwait(false);
 
             _runTask = Task.CompletedTask;
-            _pinger?.Dispose();
-            _pinger = null;
             cancellation?.Dispose();
             SetRunning(false);
         }
@@ -99,26 +93,48 @@ public sealed class PingMonitorService(IPingHistory history, ILogger<PingMonitor
         _lifecycleLock.Dispose();
     }
 
-    private async Task RunAsync(string address, Ping pinger, CancellationToken cancellationToken)
+    private async Task RunAsync(ProbeRequest request, CancellationToken cancellationToken)
     {
+        DateTimeOffset? lastSuccess = null;
+
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
                 var startedAt = Stopwatch.GetTimestamp();
-                PingSample sample;
+                var tickRequest = request with
+                {
+                    TimeoutMilliseconds = Volatile.Read(ref _timeoutMilliseconds),
+                    IntervalMilliseconds = Volatile.Read(ref _intervalMilliseconds)
+                };
+
+                ProbeSample sample;
 
                 try
                 {
-                    var reply = await pinger.SendPingAsync(address, Volatile.Read(ref _timeoutMilliseconds)).ConfigureAwait(false);
-                    sample = reply.Status == IPStatus.Success
-                        ? new PingSample(DateTimeOffset.UtcNow, reply.RoundtripTime, reply.Status)
-                        : new PingSample(DateTimeOffset.UtcNow, null, reply.Status);
+                    var measurement = await MeasureAsync(tickRequest, cancellationToken).ConfigureAwait(false);
+                    var now = DateTimeOffset.UtcNow;
+                    double? gap = null;
+
+                    if (measurement.Success && tickRequest.Kind == ProbeKind.Jitter)
+                    {
+                        gap = ProbeTimings.Gap(lastSuccess, now);
+                        lastSuccess = now;
+                    }
+
+                    sample = ProbeSampleFactory.Create(tickRequest.Kind, measurement, now, gap);
                 }
-                catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    logger.LogWarning(exception, "Ping request to {Address} failed.", address);
-                    sample = new PingSample(DateTimeOffset.UtcNow, null, IPStatus.Unknown, exception.Message);
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(exception, "Probe request to {Target} failed.", tickRequest.Describe());
+                    sample = ProbeSampleFactory.Create(
+                        tickRequest.Kind,
+                        ProbeMeasurement.Failed(exception.Message),
+                        DateTimeOffset.UtcNow);
                 }
 
                 History.Add(sample);
@@ -136,13 +152,23 @@ public sealed class PingMonitorService(IPingHistory history, ILogger<PingMonitor
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Ping monitoring stopped unexpectedly.");
+            logger.LogError(exception, "Probe monitoring stopped unexpectedly.");
         }
         finally
         {
             SetRunning(false);
         }
     }
+
+    private Task<ProbeMeasurement> MeasureAsync(ProbeRequest request, CancellationToken cancellationToken) => request.Kind switch
+    {
+        ProbeKind.Ping => transport.PingAsync(request.Host, request.TimeoutMilliseconds, cancellationToken),
+        ProbeKind.Tcp => transport.TcpConnectAsync(request.Host, request.Port, request.TimeoutMilliseconds, cancellationToken),
+        ProbeKind.Https => transport.HttpsAsync(request.Url, request.TimeoutMilliseconds, cancellationToken),
+        ProbeKind.Dns => transport.DnsAsync(request.Host, request.DnsServer, request.TimeoutMilliseconds, cancellationToken),
+        ProbeKind.Jitter => transport.JitterAsync(request.Host, request.Port, request.TimeoutMilliseconds, cancellationToken),
+        _ => throw new ArgumentOutOfRangeException(nameof(request))
+    };
 
     private void SetRunning(bool isRunning)
     {
