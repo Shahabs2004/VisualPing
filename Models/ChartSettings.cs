@@ -2,6 +2,7 @@ namespace VisualPing.Models;
 
 public sealed class ChartSettings
 {
+    public string Name { get; set; } = string.Empty;
     public ProbeKind ProbeKind { get; set; } = ProbeKind.Ping;
     public string Address { get; set; } = "127.0.0.1";
     public string TcpHost { get; set; } = "127.0.0.1";
