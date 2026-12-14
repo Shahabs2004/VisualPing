@@ -10,4 +10,9 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         DataContext = viewModel;
     }
+
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
 }
