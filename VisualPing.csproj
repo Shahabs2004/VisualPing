@@ -10,6 +10,10 @@
     <AssemblyName>VisualPing</AssemblyName>
     <RootNamespace>VisualPing</RootNamespace>
     <ApplicationIcon>MI PC 358.ico</ApplicationIcon>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
     <None Remove="App.config" />
