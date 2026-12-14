@@ -342,28 +342,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private string BuildChartsJsonCore()
     {
-        var charts = new List<object>();
-        for (var i = 0; i < Charts.Count; i++)
+        var series = new List<ChartSeries>(Charts.Count);
+        foreach (var chart in Charts)
         {
-            var chart = Charts[i];
-            var samples = chart.History.GetLatest(200);
-            var sampleList = samples.Select(s => new
-            {
-                t = s.Timestamp.ToString("o"),
-                lat = s.LatencyMilliseconds,
-                ok = s.IsSuccess
-            }).ToList();
-            charts.Add(new
-            {
-                index = i + 1,
-                name = chart.DisplayName,
-                target = chart.Target,
-                probe = chart.SelectedProbe.ToString(),
-                samples = sampleList
-            });
+            series.Add(new ChartSeries(
+                chart.DisplayName,
+                chart.Target,
+                chart.SelectedProbe,
+                chart.History.GetLatest(ChartsJsonBuilder.MaximumSamples),
+                SelectedHttpsMetric,
+                TimeoutMilliseconds,
+                IntervalMilliseconds,
+                SelectedColourScale));
         }
 
-        return System.Text.Json.JsonSerializer.Serialize(charts);
+        return ChartsJsonBuilder.Build(series);
     }
 
     private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
