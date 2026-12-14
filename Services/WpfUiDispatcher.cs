@@ -1,4 +1,4 @@
-using System.Windows.Threading;
+﻿using System.Windows.Threading;
 
 namespace VisualPing.Services;
 
@@ -14,5 +14,12 @@ public sealed class WpfUiDispatcher : IUiDispatcher
             callback();
         else
             _ = _dispatcher.BeginInvoke(callback);
+    }
+
+    public T Invoke<T>(Func<T> callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+
+        return _dispatcher.CheckAccess() ? callback() : _dispatcher.Invoke(callback);
     }
 }

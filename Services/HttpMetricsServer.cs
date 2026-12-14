@@ -104,7 +104,15 @@ public sealed class HttpMetricsServer : IDisposable
         }
         catch
         {
-            // ignore
+            try
+            {
+                var bytes = Encoding.UTF8.GetBytes("error");
+                ctx.Response.StatusCode = 500;
+                ctx.Response.ContentType = "text/plain";
+                ctx.Response.ContentLength64 = bytes.Length;
+                ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+            }
+            catch { }
         }
         finally
         {

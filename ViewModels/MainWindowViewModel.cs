@@ -309,12 +309,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    private string BuildMetricsText()
-    {
-        var text = string.Empty;
-        _dispatcher.Invoke(() => text = BuildMetricsTextCore());
-        return text;
-    }
+    private string BuildMetricsText() => _dispatcher.Invoke(BuildMetricsTextCore);
 
     private string BuildMetricsTextCore()
     {
@@ -343,12 +338,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return sb.ToString();
     }
 
-    private string BuildChartsJson()
-    {
-        var json = "[]";
-        _dispatcher.Invoke(() => json = BuildChartsJsonCore());
-        return json;
-    }
+    private string BuildChartsJson() => _dispatcher.Invoke(BuildChartsJsonCore);
 
     private string BuildChartsJsonCore()
     {
