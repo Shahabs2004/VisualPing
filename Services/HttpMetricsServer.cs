@@ -130,6 +130,7 @@ h1{font-size:20px;margin:0 0 12px}
 .card{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:12px;margin:0 0 12px}
 .row{display:flex;gap:12px;flex-wrap:wrap}
 canvas{background:#0f172a;border-radius:4px}
+.title{font-weight:600;font-size:14px;margin-bottom:4px}
 .meta{font-size:12px;color:#94a3b8;margin-top:4px}
 </style></head><body>
 <h1>VisualPing live dashboard</h1>
@@ -149,9 +150,9 @@ async function refresh(){
     }
     data.forEach(c=>{
       const card=document.createElement('div');card.className='card';
-      const title=document.createElement('div');title.textContent=c.target+' ('+c.probe+')';card.appendChild(title);
+      const title=document.createElement('div');title.className='title';title.textContent=c.name||c.target;card.appendChild(title);
       const canvas=document.createElement('canvas');canvas.width=420;canvas.height=160;card.appendChild(canvas);
-      const meta=document.createElement('div');meta.className='meta';meta.textContent=c.samples.length+' samples';card.appendChild(meta);
+      const meta=document.createElement('div');meta.className='meta';meta.textContent=c.target+' - '+c.probe+' - '+c.samples.length+' samples';card.appendChild(meta);
       root.appendChild(card);
       const ctx=canvas.getContext('2d');
       ctx.fillStyle='#0f172a';ctx.fillRect(0,0,canvas.width,canvas.height);

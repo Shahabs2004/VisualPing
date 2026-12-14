@@ -356,6 +356,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             charts.Add(new
             {
                 index = i + 1,
+                name = chart.DisplayName,
                 target = chart.Target,
                 probe = chart.SelectedProbe.ToString(),
                 samples = sampleList
