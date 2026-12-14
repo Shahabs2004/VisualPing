@@ -1,3 +1,5 @@
+using VisualPing.ViewModels;
+
 namespace VisualPing.Models;
 
 public sealed class PingSettings
@@ -8,10 +10,16 @@ public sealed class PingSettings
     public int HistoryCapacity { get; set; } = 50000;
     public bool AutoStart { get; set; }
     public bool ShowGrid { get; set; } = true;
+    public bool ShowHeatmapCharts { get; set; } = true;
     public bool ShowSpikeCharts { get; set; }
+    public bool ShowBarCharts { get; set; }
     public bool EnableHttpEndpoint { get; set; }
     public int HttpEndpointPort { get; set; } = 9090;
     public bool AlwaysOnTop { get; set; }
+    public TabPlacement TabPlacement { get; set; } = TabPlacement.Top;
+    public bool ShowTabsInFullScreen { get; set; } = true;
+    public bool TabLoopEnabled { get; set; }
+    public int TabLoopSeconds { get; set; } = 10;
     public int PixelSize { get; set; } = 4;
     public int LatencyThresholdMilliseconds { get; set; }
 

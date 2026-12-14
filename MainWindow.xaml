@@ -18,6 +18,11 @@
         SizeChanged="Window_SizeChanged"
         PreviewMouseLeftButtonDown="Window_PreviewMouseLeftButtonDown">
     <Grid x:Name="windowLayout">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="leftTabColumn" Width="0" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="rightTabColumn" Width="0" />
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -28,6 +33,7 @@
 
         <Border x:Name="headerBorder"
                 Grid.Row="0"
+                Grid.ColumnSpan="3"
                 Background="{StaticResource Surface}"
                 BorderBrush="{StaticResource Border}"
                 BorderThickness="0,0,0,1"
@@ -44,21 +50,32 @@
                         Style="{StaticResource SecondaryButton}"
                         VerticalAlignment="Center"
                         Margin="0,0,8,0" />
-                <CheckBox Content="Spike charts"
+                <CheckBox Content="Heatmap"
+                          IsChecked="{Binding ShowHeatmapCharts, Mode=TwoWay}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,8,0" />
+                <CheckBox Content="Spike"
                           IsChecked="{Binding ShowSpikeCharts, Mode=TwoWay}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,8,0" />
+                <CheckBox Content="Bars"
+                          IsChecked="{Binding ShowBarCharts, Mode=TwoWay}"
                           VerticalAlignment="Center"
                           Margin="0,0,8,0" />
 
             </WrapPanel>
         </Border>
 
-        <StackPanel x:Name="tabBar" Grid.Row="1">
+        <StackPanel x:Name="tabBar" Grid.Row="1" Grid.ColumnSpan="3">
             <Border Background="{StaticResource Surface}"
                     BorderBrush="{StaticResource Border}"
                     BorderThickness="0,0,0,1"
                     Padding="12,4">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <DockPanel x:Name="tabDock">
+                    <StackPanel x:Name="tabActions"
+                                DockPanel.Dock="Right"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center">
                         <TextBlock Text="Colour" Style="{StaticResource StatisticLabel}" Margin="0,0,6,0" />
                         <ComboBox Width="60"
                                   ItemsSource="{x:Static viewModels:ProbeGroup.Colours}"
@@ -87,7 +104,8 @@
                                 CommandParameter="{Binding SelectedGroup}"
                                 Style="{StaticResource SecondaryButton}" />
                     </StackPanel>
-                    <TabControl ItemsSource="{Binding Groups}"
+                    <TabControl x:Name="tabsControl"
+                                ItemsSource="{Binding Groups}"
                                 SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
                                 BorderThickness="0"
                                 Background="Transparent"
@@ -139,6 +157,7 @@
 
         <ScrollViewer x:Name="contentScroll"
                       Grid.Row="2"
+                      Grid.Column="1"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       FocusVisualStyle="{x:Null}">
@@ -187,6 +206,7 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <controls:ProbeHeatmapControl Grid.Column="0"
                                                                          History="{Binding History}"
@@ -199,6 +219,7 @@
                                                                          PixelSize="{Binding DataContext.PixelSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                          ColourScale="{Binding DataContext.SelectedColourScale, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                          ShowHttpsPhases="{Binding ShowHttpsPhases}"
+                                                                         Visibility="{Binding DataContext.ShowHeatmapCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
                                                                          AutomationProperties.Name="Probe heatmap"
                                                                          MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown">
                                             </controls:ProbeHeatmapControl>
@@ -207,7 +228,15 @@
                                                                              Margin="4,0,0,0"
                                                                              History="{Binding History}"
                                                                              RefreshTrigger="{Binding HistoryVersion}"
-                                                                             Visibility="{Binding DataContext.ShowSpikeCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
+                                                                             Visibility="{Binding DataContext.ShowSpikeCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
+                                                                             MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
+                                            <controls:LatencyBarChartControl Grid.Column="2"
+                                                                            Width="140"
+                                                                            Margin="4,0,0,0"
+                                                                            History="{Binding History}"
+                                                                            RefreshTrigger="{Binding HistoryVersion}"
+                                                                            Visibility="{Binding DataContext.ShowBarCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
+                                                                            MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
                                             <TextBlock Text="{Binding DisplayName}"
                                                        Foreground="White"
                                                        FontSize="11"
@@ -248,14 +277,21 @@
                             </TextBlock.Style>
                         </TextBlock>
 
-                        <Popup x:Name="chartPopup"
-                               Placement="Bottom"
-                               VerticalOffset="4"
-                               StaysOpen="True"
-                               AllowsTransparency="True"
-                               PopupAnimation="Fade">
-                            <Border Background="#CC000000" CornerRadius="6" Padding="8" BorderBrush="#40FFFFFF" BorderThickness="1"
-                                    DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=Popup}}">
+                        <Border x:Name="chartPopup"
+                                DataContext="{x:Null}"
+                                Visibility="Collapsed"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Background="#F2000000"
+                                CornerRadius="6"
+                                Padding="8"
+                                BorderBrush="#40FFFFFF"
+                                BorderThickness="1"
+                                MaxWidth="320">
+                            <ScrollViewer x:Name="chartPopupScroll"
+                                          MaxHeight="600"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel>
                                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding SelectedProbe}" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,4" />
@@ -335,8 +371,8 @@
                                             <Button Content="✕" FontFamily="Segoe UI Symbol" ToolTip="Remove probe" Command="{Binding DataContext.RemoveProbeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                         </WrapPanel>
                                     </StackPanel>
-                            </Border>
-                        </Popup>
+                            </ScrollViewer>
+                        </Border>
 
                         <Border x:Name="legendBorder"
                                 HorizontalAlignment="Left"
@@ -656,6 +692,46 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <TextBlock Text="Tabs position"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.TabPlacements}"
+                                          SelectedItem="{Binding TabPlacement, Mode=TwoWay}"
+                                          AutomationProperties.Name="Tab bar position" />
+                            </Grid>
+                            <CheckBox Content="Show tabs in full screen"
+                                      IsChecked="{Binding ShowTabsInFullScreen, Mode=TwoWay}"
+                                      Margin="0,0,0,8" />
+                            <CheckBox Content="Auto-loop tabs"
+                                      IsChecked="{Binding TabLoopEnabled, Mode=TwoWay}"
+                                      ToolTip="Show the next tab after the loop interval." />
+                            <Grid Margin="0,4,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Loop interval"
+                                           Style="{StaticResource StatisticLabel}"
+                                           Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="1"
+                                          MinWidth="92"
+                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.TabLoopIntervals}"
+                                          SelectedValue="{Binding TabLoopSeconds, Mode=TwoWay}"
+                                          AutomationProperties.Name="Tab loop interval">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StringFormat={}{0} s}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Text="Sort"
                                            Style="{StaticResource StatisticLabel}"
                                            Margin="0,0,8,0" />
@@ -681,6 +757,10 @@
                                     Margin="0,0,0,8" />
                             <Button Content="Import"
                                     Command="{Binding ImportAddressesCommand}"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="0,0,8,8" />
+                            <Button Content="Import from SQL"
+                                    Command="{Binding OpenSqlImportCommand}"
                                     Style="{StaticResource SecondaryButton}"
                                     Margin="0,0,8,8" />
                             <TextBlock Text="See import-sample.txt for format."

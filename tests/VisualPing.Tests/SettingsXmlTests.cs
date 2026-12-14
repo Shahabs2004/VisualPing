@@ -1,5 +1,6 @@
 using VisualPing.Models;
 using VisualPing.Services;
+using VisualPing.ViewModels;
 
 namespace VisualPing.Tests;
 
@@ -54,6 +55,77 @@ public sealed class SettingsXmlTests
         Assert.Equal(settings.LatencyThresholdMilliseconds, loaded.LatencyThresholdMilliseconds);
         Assert.Equal(settings.ColourScale, loaded.ColourScale);
         Assert.Equal(settings.ShowHttpsPhases, loaded.ShowHttpsPhases);
+    }
+
+    [Fact]
+    public void RoundTrip_KeepsTabPlacementAndFullScreenTabs()
+    {
+        var settings = new PingSettings
+        {
+            TabPlacement = TabPlacement.Left,
+            ShowTabsInFullScreen = false
+        };
+
+        var loaded = SettingsXml.Deserialize(SettingsXml.Serialize(settings));
+
+        Assert.Equal(TabPlacement.Left, loaded.TabPlacement);
+        Assert.False(loaded.ShowTabsInFullScreen);
+    }
+
+    [Fact]
+    public void RoundTrip_KeepsChartTypesAndTabLoop()
+    {
+        var settings = new PingSettings
+        {
+            ShowHeatmapCharts = false,
+            ShowSpikeCharts = true,
+            ShowBarCharts = true,
+            TabLoopEnabled = true,
+            TabLoopSeconds = 15
+        };
+
+        var loaded = SettingsXml.Deserialize(SettingsXml.Serialize(settings));
+
+        Assert.False(loaded.ShowHeatmapCharts);
+        Assert.True(loaded.ShowSpikeCharts);
+        Assert.True(loaded.ShowBarCharts);
+        Assert.True(loaded.TabLoopEnabled);
+        Assert.Equal(15, loaded.TabLoopSeconds);
+    }
+
+    [Fact]
+    public void Deserialize_FileWithoutChartTypeKeys_ShowsHeatmapOnly()
+    {
+        const string xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <PingSettings>
+              <Address>192.0.2.10</Address>
+            </PingSettings>
+            """;
+
+        var loaded = SettingsXml.Deserialize(xml);
+
+        Assert.True(loaded.ShowHeatmapCharts);
+        Assert.False(loaded.ShowSpikeCharts);
+        Assert.False(loaded.ShowBarCharts);
+        Assert.False(loaded.TabLoopEnabled);
+        Assert.Equal(10, loaded.TabLoopSeconds);
+    }
+
+    [Fact]
+    public void Deserialize_FileWithoutTabKeys_UsesTopAndShowsTabs()
+    {
+        const string xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <PingSettings>
+              <Address>192.0.2.10</Address>
+            </PingSettings>
+            """;
+
+        var loaded = SettingsXml.Deserialize(xml);
+
+        Assert.Equal(TabPlacement.Top, loaded.TabPlacement);
+        Assert.True(loaded.ShowTabsInFullScreen);
     }
 
     [Fact]

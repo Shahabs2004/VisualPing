@@ -29,7 +29,9 @@ public sealed partial class ProbeGroup : ObservableObject
 
     [ObservableProperty] private int _pixelSize = 4;
     [ObservableProperty] private bool _showGrid = true;
+    [ObservableProperty] private bool _showHeatmapCharts = true;
     [ObservableProperty] private bool _showSpikeCharts;
+    [ObservableProperty] private bool _showBarCharts;
     [ObservableProperty] private ColourScale _selectedColourScale = ColourScale.Default;
     [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
     [ObservableProperty] private ChartLayoutMode _chartLayoutMode = ChartLayoutMode.Auto;
