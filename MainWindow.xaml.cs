@@ -202,25 +202,18 @@ public partial class MainWindow : Window
             ? ScrollBarVisibility.Auto
             : ScrollBarVisibility.Disabled;
         contentGrid.Margin = isPureDisplay ? new Thickness(0) : new Thickness(20);
-        contentGrid.ColumnDefinitions[1].Width = !isPureDisplay && !isCompact ? new GridLength(240) : new GridLength(0);
         contentGrid.RowDefinitions[0].Height = !isPureDisplay && isCompact
             ? GridLength.Auto
             : new GridLength(1, GridUnitType.Star);
         contentGrid.RowDefinitions[1].Height = !isPureDisplay && isCompact ? GridLength.Auto : new GridLength(0);
 
         Grid.SetColumn(graphHost, 0);
-        Grid.SetColumnSpan(graphHost, isPureDisplay || isCompact ? 2 : 1);
+        Grid.SetColumnSpan(graphHost, 1);
         graphHost.Height = !isPureDisplay && isCompact ? 260 : double.NaN;
         graphHost.MinHeight = isPureDisplay ? 0 : 160;
         graphHost.Margin = isPureDisplay ? new Thickness(0) : new Thickness(0, 0, 10, 0);
         graphHost.BorderThickness = isPureDisplay ? new Thickness(0) : new Thickness(1);
         graphHost.CornerRadius = new CornerRadius(isPureDisplay ? 0 : 10);
-
-        sideScroll.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetRow(sideScroll, !isPureDisplay && isCompact ? 1 : 0);
-        Grid.SetColumn(sideScroll, !isPureDisplay && isCompact ? 0 : 1);
-        Grid.SetColumnSpan(sideScroll, !isPureDisplay && isCompact ? 2 : 1);
-        sideScroll.Margin = !isPureDisplay && isCompact ? new Thickness(0, 12, 0, 0) : new Thickness(0);
 
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
@@ -534,6 +527,15 @@ public class MsToSecondsConverter : System.Windows.Data.IValueConverter
             return $"{ms / 1000}s";
         return value;
     }
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
+}
+
+public class BoolToFontWeightConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => value is true ? FontWeights.Bold : FontWeights.Normal;
 
     public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         => throw new System.NotSupportedException();

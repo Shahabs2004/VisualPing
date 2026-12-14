@@ -22,6 +22,9 @@ public sealed class PingSettings
     public int TabLoopSeconds { get; set; } = 10;
     public int PixelSize { get; set; } = 4;
     public int LatencyThresholdMilliseconds { get; set; }
+    public string TitleFontFamily { get; set; } = "Segoe UI";
+    public double TitleFontSize { get; set; } = 11;
+    public bool TitleFontBold { get; set; } = true;
 
     public ProbeKind LastProbe { get; set; } = ProbeKind.Ping;
     public HttpsColorMetric HttpsColorMetric { get; set; } = HttpsColorMetric.Total;

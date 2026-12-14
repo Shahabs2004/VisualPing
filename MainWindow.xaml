@@ -38,32 +38,27 @@
                 BorderBrush="{StaticResource Border}"
                 BorderThickness="0,0,0,1"
                 Padding="18,14">
-            <WrapPanel>
-                <StackPanel Width="260" Margin="0,0,24,0" VerticalAlignment="Center">
-                    <TextBlock Text="Visual Ping Monitor" Style="{StaticResource TitleText}" />
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Visual Ping Monitor" Style="{StaticResource TitleText}" FontSize="18" />
                     <TextBlock Text="Live network latency · In-memory history"
                                Style="{StaticResource MutedText}"
-                               Margin="0,2,0,0" />
+                               Margin="0,0,0,0" />
                 </StackPanel>
-                <Button Content="Expand all monitors"
-                        Click="ExpandAllMonitors_Click"
-                        Style="{StaticResource SecondaryButton}"
-                        VerticalAlignment="Center"
-                        Margin="0,0,8,0" />
-                <CheckBox Content="Heatmap"
-                          IsChecked="{Binding ShowHeatmapCharts, Mode=TwoWay}"
-                          VerticalAlignment="Center"
-                          Margin="0,0,8,0" />
-                <CheckBox Content="Spike"
-                          IsChecked="{Binding ShowSpikeCharts, Mode=TwoWay}"
-                          VerticalAlignment="Center"
-                          Margin="0,0,8,0" />
-                <CheckBox Content="Bars"
-                          IsChecked="{Binding ShowBarCharts, Mode=TwoWay}"
-                          VerticalAlignment="Center"
-                          Margin="0,0,8,0" />
-
-            </WrapPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="⚙" FontFamily="Segoe UI Symbol" FontSize="16"
+                            ToolTip="Settings"
+                            Command="{Binding OpenSettingsCommand}"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="8,4" MinWidth="0" Margin="0,0,8,0" />
+                    <Button Content="Expand" Click="ExpandAllMonitors_Click"
+                            Style="{StaticResource SecondaryButton}"
+                            VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <CheckBox Content="Heatmap" IsChecked="{Binding ShowHeatmapCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <CheckBox Content="Spike" IsChecked="{Binding ShowSpikeCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <CheckBox Content="Bars" IsChecked="{Binding ShowBarCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,0,0" />
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <StackPanel x:Name="tabBar" Grid.Row="1" Grid.ColumnSpan="3">
@@ -168,7 +163,6 @@
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="240" />
                 </Grid.ColumnDefinitions>
 
                 <Border x:Name="graphHost"
@@ -239,8 +233,9 @@
                                                                             MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
                                             <TextBlock Text="{Binding DisplayName}"
                                                        Foreground="White"
-                                                       FontSize="11"
-                                                       FontWeight="SemiBold"
+                                                       FontFamily="{Binding DataContext.TitleFontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                       FontSize="{Binding DataContext.TitleFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                       FontWeight="{Binding DataContext.TitleFontBold, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToFontWeight}}"
                                                        Margin="4,2,4,0"
                                                        HorizontalAlignment="Left"
                                                        VerticalAlignment="Top"
@@ -417,391 +412,6 @@
                     </Grid>
                 </Border>
 
-                <ScrollViewer x:Name="sideScroll"
-                              Grid.Row="0"
-                              Grid.Column="1"
-                              VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel x:Name="sidePanel">
-                    <GroupBox Header="Statistics" MinWidth="200" Margin="0,0,0,12">
-                        <StackPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding CountLabel}" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding SampleCount}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-                            <Grid Margin="0,4,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding CurrentLabel}" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding CurrentValue}" Style="{StaticResource CurrentPingText}" />
-                            </Grid>
-                            <Grid Margin="0,4,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding AverageLabel}" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding AverageValue}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-                            <Grid Margin="0,4,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding LossLabel}" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding PacketLoss}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-                            <Grid Margin="0,4,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Duration" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Duration}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-
-                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="DNS" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding DnsTime}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="TCP Connect" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding ConnectTime}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="TLS" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding TlsTime}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-                            <Grid Margin="0,6,0,0" Visibility="{Binding IsHttpsProbe, Converter={StaticResource BoolToVisibility}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="First Byte" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding FirstByteTime}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-
-                            <Grid Margin="0,6,0,0" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Addresses" Style="{StaticResource StatisticLabel}" />
-                                <TextBlock Grid.Column="1" Text="{Binding AddressCountText}" Style="{StaticResource StatisticValue}" />
-                            </Grid>
-                        </StackPanel>
-                    </GroupBox>
-
-                    <GroupBox Header="Global Settings">
-                        <StackPanel>
-                            <TextBlock Text="Timing"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,4" />
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Interval"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.Intervals}"
-                                          SelectedValue="{Binding IntervalMilliseconds, Mode=TwoWay}"
-                                          AutomationProperties.Name="Probe interval">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Converter={StaticResource MsToSeconds}}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Timeout (ms)"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.Timeouts}"
-                                          SelectedValue="{Binding TimeoutMilliseconds, Mode=TwoWay}"
-                                          AutomationProperties.Name="Probe timeout milliseconds" />
-                            </Grid>
-                            <TextBlock Text="History Capacity (100–50,000)"
-                                       Style="{StaticResource StatisticLabel}"
-                                       Margin="0,4,0,6" />
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="historyCapacityInput"
-                                         Width="92"
-                                         MaxLength="5"
-                                         Text="{Binding HistoryCapacityText, UpdateSourceTrigger=PropertyChanged}"
-                                         AutomationProperties.Name="History capacity"
-                                         ToolTip="Enter a value from 100 to 50,000 and select Apply.">
-                                    <TextBox.InputBindings>
-                                        <KeyBinding Key="Enter"
-                                                    Command="{Binding ApplyHistoryCapacityCommand}"
-                                                    CommandParameter="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                                    </TextBox.InputBindings>
-                                </TextBox>
-                                <Button Grid.Column="1"
-                                        Content="Apply"
-                                        Command="{Binding ApplyHistoryCapacityCommand}"
-                                        CommandParameter="{Binding Text, ElementName=historyCapacityInput}"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Margin="8,0,0,0" />
-                            </Grid>
-
-                            <TextBlock Text="Display"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,4" />
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Pixel Size"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.PixelSizes}"
-                                          SelectedValue="{Binding PixelSize, Mode=TwoWay}"
-                                          AutomationProperties.Name="Pixel size" />
-                            </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Colour Scale"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.ColourScales}"
-                                          SelectedItem="{Binding SelectedColourScale, Mode=TwoWay}"
-                                          AutomationProperties.Name="Colour scale" />
-                            </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="HTTPS Colour"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.HttpsMetrics}"
-                                          SelectedItem="{Binding SelectedHttpsMetric, Mode=TwoWay}"
-                                          AutomationProperties.Name="HTTPS colour metric" />
-                            </Grid>
-                            <CheckBox Content="Show Grid"
-                                      IsChecked="{Binding ShowGrid, Mode=TwoWay}" />
-
-                            <TextBlock Text="Behaviour"
-                                       FontWeight="SemiBold"
-                                       Margin="8,8,0,4" />
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Latency Alert (ms)"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <TextBox Grid.Column="1"
-                                         Width="92"
-                                         Text="{Binding LatencyThresholdMilliseconds, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                         AutomationProperties.Name="Latency alert threshold" />
-                            </Grid>
-                            <CheckBox Content="Auto-start on launch"
-                                      IsChecked="{Binding AutoStart, Mode=TwoWay}"
-                                      ToolTip="Start monitoring automatically when the application opens." />
-                            <CheckBox Content="Always on Top"
-                                      IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" />
-
-                            <TextBlock Text="Integration"
-                                       FontWeight="SemiBold"
-                                       Margin="0,8,0,4" />
-                            <CheckBox Content="Enable HTTP metrics"
-                                      IsChecked="{Binding EnableHttpEndpoint, Mode=TwoWay}" />
-                            <Grid Margin="0,4,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Port"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <TextBox Grid.Column="1"
-                                         Width="92"
-                                         Text="{Binding HttpEndpointPort, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                         AutomationProperties.Name="HTTP metrics port" />
-                            </Grid>
-                            <Button Content="Open dashboard"
-                                    Command="{Binding OpenHttpDashboardCommand}"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Margin="0,0,0,8" />
-
-                            <TextBlock Text="Layout"
-                                       FontWeight="SemiBold"
-                                       Margin="0,8,0,4" />
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Chart Layout"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.LayoutModes}"
-                                          SelectedItem="{Binding ChartLayoutMode, Mode=TwoWay}"
-                                          AutomationProperties.Name="Chart layout mode" />
-                            </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Tabs position"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.TabPlacements}"
-                                          SelectedItem="{Binding TabPlacement, Mode=TwoWay}"
-                                          AutomationProperties.Name="Tab bar position" />
-                            </Grid>
-                            <CheckBox Content="Show tabs in full screen"
-                                      IsChecked="{Binding ShowTabsInFullScreen, Mode=TwoWay}"
-                                      Margin="0,0,0,8" />
-                            <CheckBox Content="Auto-loop tabs"
-                                      IsChecked="{Binding TabLoopEnabled, Mode=TwoWay}"
-                                      ToolTip="Show the next tab after the loop interval." />
-                            <Grid Margin="0,4,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Loop interval"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.TabLoopIntervals}"
-                                          SelectedValue="{Binding TabLoopSeconds, Mode=TwoWay}"
-                                          AutomationProperties.Name="Tab loop interval">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding StringFormat={}{0} s}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </Grid>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Sort"
-                                           Style="{StaticResource StatisticLabel}"
-                                           Margin="0,0,8,0" />
-                                <ComboBox Grid.Column="1"
-                                          MinWidth="92"
-                                          ItemsSource="{x:Static viewModels:MainWindowViewModel.SortModes}"
-                                          SelectedItem="{Binding ChartSortMode, Mode=TwoWay}"
-                                          AutomationProperties.Name="Chart sort mode">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Converter={StaticResource SortModeToText}}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </Grid>
-
-                            <TextBlock Text="Probes"
-                                       FontWeight="SemiBold"
-                                       Margin="0,8,0,4" />
-                            <Button Content="+ Add probe"
-                                    Command="{Binding AddProbeCommand}"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Margin="0,0,0,8" />
-                            <Button Content="Import"
-                                    Command="{Binding ImportAddressesCommand}"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Margin="0,0,8,8" />
-                            <Button Content="Import from SQL"
-                                    Command="{Binding OpenSqlImportCommand}"
-                                    Style="{StaticResource SecondaryButton}"
-                                    Margin="0,0,8,8" />
-                            <TextBlock Text="See import-sample.txt for format."
-                                       Style="{StaticResource MutedText}"
-                                       Margin="0,0,0,8" />
-                            <WrapPanel Margin="0,0,0,8">
-                                <Button Content="{Binding ProbeButtonText}"
-                                        Command="{Binding ToggleProbeCommand}"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Margin="0,0,8,6" />
-                                <Button Content="Clear All"
-                                        Command="{Binding ClearAllCommand}"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Margin="0,0,8,6" />
-                                <Button Content="Export CSV"
-                                        Command="{Binding ExportHistoryCommand}"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Margin="0,0,8,6" />
-                            </WrapPanel>
-
-                            <TextBlock Text="Settings"
-                                       FontWeight="SemiBold"
-                                       Margin="0,8,0,4" />
-                            <WrapPanel Margin="0,0,0,0">
-                                <Button Content="Save"
-                                        Command="{Binding SaveSettingsCommand}"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Margin="0,0,8,6" />
-                                <Button Content="Load"
-                                        Command="{Binding LoadSettingsCommand}"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Margin="0,0,8,6" />
-                                <Button Content="Exit"
-                                        Command="{Binding ExitCommand}"
-                                        Style="{StaticResource SecondaryButton}"
-                                        Margin="0,0,8,6" />
-                            </WrapPanel>
-                        </StackPanel>
-                    </GroupBox>
-                    </StackPanel>
-                </ScrollViewer>
             </Grid>
         </ScrollViewer>
 

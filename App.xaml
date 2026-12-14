@@ -27,6 +27,7 @@
             <local:MsToSecondsConverter x:Key="MsToSeconds" />
             <local:ChartSortModeToTextConverter x:Key="SortModeToText" />
             <local:HexToBrushConverter x:Key="HexToBrush" />
+            <local:BoolToFontWeightConverter x:Key="BoolToFontWeight" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />

@@ -15,6 +15,9 @@ public sealed class ChartGroupSettings
     public HttpsColorMetric HttpsColourMetric { get; set; } = HttpsColorMetric.Total;
     public ChartLayoutMode ChartLayoutMode { get; set; } = ChartLayoutMode.Auto;
     public ProbeKind ProbeKind { get; set; } = ProbeKind.Ping;
+    public string TitleFontFamily { get; set; } = "Segoe UI";
+    public double TitleFontSize { get; set; } = 11;
+    public bool TitleFontBold { get; set; } = true;
 
     public List<ChartSettings> Charts { get; set; } = new();
 }

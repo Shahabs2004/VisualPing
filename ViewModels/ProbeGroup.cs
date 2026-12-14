@@ -28,6 +28,9 @@ public sealed partial class ProbeGroup : ObservableObject
     [ObservableProperty] private bool _isEditing;
 
     [ObservableProperty] private int _pixelSize = 4;
+    [ObservableProperty] private string _titleFontFamily = "Segoe UI";
+    [ObservableProperty] private double _titleFontSize = 11;
+    [ObservableProperty] private bool _titleFontBold = true;
     [ObservableProperty] private bool _showGrid = true;
     [ObservableProperty] private bool _showHeatmapCharts = true;
     [ObservableProperty] private bool _showSpikeCharts;

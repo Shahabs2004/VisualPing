@@ -22,6 +22,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<int> Intervals { get; } = new[] { 1000, 2000, 5000, 10000, 20000, 60000 };
     public static IReadOnlyList<int> Timeouts { get; } = new[] { 25, 50, 100, 200, 500, 1000, 2000, 5000 };
     public static IReadOnlyList<int> PixelSizes { get; } = new[] { 3, 4, 6, 8, 12 };
+    public static IReadOnlyList<string> FontFamilies { get; } = System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
+    public static IReadOnlyList<double> TitleFontSizes { get; } = new[] { 9d, 10d, 11d, 12d, 13d, 14d, 16d, 18d, 20d };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
     public static IReadOnlyList<ColourScale> ColourScales { get; } = Enum.GetValues<ColourScale>();
@@ -88,6 +90,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _enableHttpEndpoint;
     [ObservableProperty] private int _httpEndpointPort = 9090;
     [ObservableProperty] private int _pixelSize = 4;
+    [ObservableProperty] private string _titleFontFamily = "Segoe UI";
+    [ObservableProperty] private double _titleFontSize = 11;
+    [ObservableProperty] private bool _titleFontBold = true;
     [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private TabPlacement _tabPlacement = TabPlacement.Top;
@@ -721,6 +726,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TabPlacement = TabPlacement,
             ShowTabsInFullScreen = ShowTabsInFullScreen,
             PixelSize = PixelSize,
+            TitleFontFamily = TitleFontFamily,
+            TitleFontSize = TitleFontSize,
+            TitleFontBold = TitleFontBold,
             LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
             LastProbe = primary?.SelectedProbe ?? SelectedProbe,
             HttpsColorMetric = SelectedHttpsMetric,
@@ -780,6 +788,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TabPlacement = Enum.IsDefined(settings.TabPlacement) ? settings.TabPlacement : TabPlacement.Top;
             ShowTabsInFullScreen = settings.ShowTabsInFullScreen;
             PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4;
+            TitleFontFamily = string.IsNullOrWhiteSpace(settings.TitleFontFamily) ? "Segoe UI" : settings.TitleFontFamily;
+            TitleFontSize = settings.TitleFontSize is >= 6 and <= 40 ? settings.TitleFontSize : 11;
+            TitleFontBold = settings.TitleFontBold;
             LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
@@ -814,6 +825,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         ? groupSetting.ColourHex
                         : ProbeGroup.Colours[groupIndex % ProbeGroup.Colours.Count],
                     PixelSize = groupSetting.PixelSize is >= 3 and <= 12 ? groupSetting.PixelSize : 4,
+                    TitleFontFamily = string.IsNullOrWhiteSpace(groupSetting.TitleFontFamily) ? "Segoe UI" : groupSetting.TitleFontFamily,
+                    TitleFontSize = groupSetting.TitleFontSize is >= 6 and <= 40 ? groupSetting.TitleFontSize : 11,
+                    TitleFontBold = groupSetting.TitleFontBold,
                     ShowGrid = groupSetting.ShowGrid,
                     ShowHeatmapCharts = groupSetting.ShowHeatmapCharts,
                     ShowSpikeCharts = groupSetting.ShowSpikeCharts,
@@ -880,6 +894,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Owner = System.Windows.Application.Current.MainWindow
         };
         window.ShowDialog();
+    }
+
+    private SettingsWindow? _settingsWindow;
+    [RelayCommand]
+    private void OpenSettings()
+    {
+        if (_settingsWindow is null || !_settingsWindow.IsVisible)
+        {
+            _settingsWindow = new SettingsWindow(this)
+            {
+                Owner = System.Windows.Application.Current.MainWindow
+            };
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Show();
+        }
+        else
+        {
+            _settingsWindow.Activate();
+        }
     }
 
     [RelayCommand]
@@ -1146,6 +1179,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             PixelSize = group.PixelSize;
+            TitleFontFamily = group.TitleFontFamily;
+            TitleFontSize = group.TitleFontSize;
+            TitleFontBold = group.TitleFontBold;
             ShowGrid = group.ShowGrid;
             ShowHeatmapCharts = group.ShowHeatmapCharts;
             ShowSpikeCharts = group.ShowSpikeCharts;
@@ -1176,6 +1212,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void CopyDisplaySettingsToGroup(ProbeGroup group)
     {
         group.PixelSize = PixelSize;
+        group.TitleFontFamily = TitleFontFamily;
+        group.TitleFontSize = TitleFontSize;
+        group.TitleFontBold = TitleFontBold;
         group.ShowGrid = ShowGrid;
         group.ShowHeatmapCharts = ShowHeatmapCharts;
         group.ShowSpikeCharts = ShowSpikeCharts;
@@ -1219,6 +1258,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Name = string.IsNullOrWhiteSpace(group.Name) ? "Tab copy" : $"{group.Name} copy",
             ColourHex = group.ColourHex,
             PixelSize = group.PixelSize,
+            TitleFontFamily = group.TitleFontFamily,
+            TitleFontSize = group.TitleFontSize,
+            TitleFontBold = group.TitleFontBold,
             ShowGrid = group.ShowGrid,
             ShowHeatmapCharts = group.ShowHeatmapCharts,
             ShowSpikeCharts = group.ShowSpikeCharts,
@@ -1343,6 +1385,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Name = "Tab 1",
         ColourHex = ProbeGroup.Colours[0],
         PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4,
+        TitleFontFamily = string.IsNullOrWhiteSpace(settings.TitleFontFamily) ? "Segoe UI" : settings.TitleFontFamily,
+        TitleFontSize = settings.TitleFontSize is >= 6 and <= 40 ? settings.TitleFontSize : 11,
+        TitleFontBold = settings.TitleFontBold,
         ShowGrid = settings.ShowGrid,
         ShowHeatmapCharts = settings.ShowHeatmapCharts,
         ShowSpikeCharts = settings.ShowSpikeCharts,
@@ -1376,6 +1421,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Name = group.Name,
         ColourHex = group.ColourHex,
         PixelSize = group.PixelSize,
+        TitleFontFamily = group.TitleFontFamily,
+        TitleFontSize = group.TitleFontSize,
+        TitleFontBold = group.TitleFontBold,
         ShowGrid = group.ShowGrid,
         ShowHeatmapCharts = group.ShowHeatmapCharts,
         ShowSpikeCharts = group.ShowSpikeCharts,
