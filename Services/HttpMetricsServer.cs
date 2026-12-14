@@ -253,7 +253,7 @@ async function refresh(){
       let card=cards.get(keyOf(c));
       if(!card){card=makeCard(c);root.appendChild(card.root);}
       card.title.textContent=c.name||c.target;
-      card.meta.textContent=c.target+' - '+c.probe+' - '+c.samples.length+' samples';
+      card.meta.textContent=(c.group?c.group+' - ':'')+c.target+' - '+c.probe+' - '+c.samples.length+' samples';
       fillLegend(card.legend,c);
       drawHeat(card.heat,c);
       drawLine(card.line,c);

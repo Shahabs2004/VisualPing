@@ -1,0 +1,44 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using System.Collections.ObjectModel;
+using VisualPing.Models;
+
+namespace VisualPing.ViewModels;
+
+/// <summary>
+/// One tab: a name, a colour, its own display settings and its own chart list.
+/// </summary>
+public sealed partial class ProbeGroup : ObservableObject
+{
+    public static IReadOnlyList<string> Colours { get; } = new[]
+    {
+        "#64748B", // slate
+        "#3B82F6", // blue
+        "#22C55E", // green
+        "#F59E0B", // amber
+        "#EF4444", // red
+        "#A855F7", // violet
+        "#06B6D4", // cyan
+        "#F43F5E"  // rose
+    };
+
+    public ObservableCollection<ProbeChart> Charts { get; } = new();
+
+    [ObservableProperty] private string _name = "Tab 1";
+    [ObservableProperty] private string _colourHex = Colours[0];
+    [ObservableProperty] private bool _isEditing;
+
+    [ObservableProperty] private int _pixelSize = 4;
+    [ObservableProperty] private bool _showGrid = true;
+    [ObservableProperty] private bool _showSpikeCharts;
+    [ObservableProperty] private ColourScale _selectedColourScale = ColourScale.Default;
+    [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
+    [ObservableProperty] private ChartLayoutMode _chartLayoutMode = ChartLayoutMode.Auto;
+    [ObservableProperty] private ProbeKind _selectedProbe = ProbeKind.Ping;
+
+    public ProbeGroup()
+    {
+        Charts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ChartCountText));
+    }
+
+    public string ChartCountText => Charts.Count == 1 ? "1 chart" : $"{Charts.Count} charts";
+}

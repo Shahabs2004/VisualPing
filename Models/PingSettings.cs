@@ -27,5 +27,9 @@ public sealed class PingSettings
     public string JitterHost { get; set; } = "127.0.0.1";
     public int JitterPort { get; set; } = 5060;
 
+    /// <summary>All charts, flat. Kept so older builds still find charts.</summary>
     public List<ChartSettings> Charts { get; set; } = new();
+
+    /// <summary>Tabs. Empty in files written before tabs existed.</summary>
+    public List<ChartGroupSettings> Groups { get; set; } = new();
 }

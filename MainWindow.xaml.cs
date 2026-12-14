@@ -161,10 +161,12 @@ public partial class MainWindow : Window
         MinWidth = isPureDisplay ? 200 : 420;
         MinHeight = isPureDisplay ? 160 : 520;
         headerBorder.Visibility = chromeVisibility;
+        tabBar.Visibility = chromeVisibility;
         windowLayout.RowDefinitions[0].Height = isPureDisplay ? new GridLength(0) : GridLength.Auto;
-        windowLayout.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
-        windowLayout.RowDefinitions[2].Height = new GridLength(0);
+        windowLayout.RowDefinitions[1].Height = isPureDisplay ? new GridLength(0) : GridLength.Auto;
+        windowLayout.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
         windowLayout.RowDefinitions[3].Height = new GridLength(0);
+        windowLayout.RowDefinitions[4].Height = new GridLength(0);
 
         var isTiled = _viewModel.ChartLayoutMode == VisualPing.ViewModels.ChartLayoutMode.Tiled;
         contentScroll.VerticalScrollBarVisibility = !isPureDisplay && (isCompact || isTiled)
@@ -250,6 +252,71 @@ public partial class MainWindow : Window
         return null;
     }
 
+    private void TabHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
+    {
+        if (eventArguments.ClickCount != 2)
+            return;
+
+        if (sender is not FrameworkElement { DataContext: ProbeGroup group })
+            return;
+
+        group.IsEditing = true;
+        eventArguments.Handled = true;
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var box = FindDescendant<TextBox>(sender as DependencyObject);
+            if (box is null)
+                return;
+
+            box.Focus();
+            box.SelectAll();
+        }), DispatcherPriority.Input);
+    }
+
+    private void TabName_KeyDown(object sender, KeyEventArgs eventArguments)
+    {
+        if (sender is not FrameworkElement { DataContext: ProbeGroup group })
+            return;
+
+        if (eventArguments.Key == Key.Enter)
+        {
+            group.IsEditing = false;
+            eventArguments.Handled = true;
+        }
+        else if (eventArguments.Key == Key.Escape)
+        {
+            group.IsEditing = false;
+            eventArguments.Handled = true;
+        }
+    }
+
+    private void TabName_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs eventArguments)
+    {
+        if (sender is FrameworkElement { DataContext: ProbeGroup group })
+            group.IsEditing = false;
+    }
+
+    private static T? FindDescendant<T>(DependencyObject? node) where T : DependencyObject
+    {
+        if (node is null)
+            return null;
+
+        var count = VisualTreeHelper.GetChildrenCount(node);
+        for (var index = 0; index < count; index++)
+        {
+            var child = VisualTreeHelper.GetChild(node, index);
+            if (child is T match)
+                return match;
+
+            var found = FindDescendant<T>(child);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
     private void ExpandAllMonitors_Click(object sender, RoutedEventArgs e)
     {
         WindowState = WindowState.Normal;
@@ -283,6 +350,35 @@ public class ChartSortModeToTextConverter : System.Windows.Data.IValueConverter
             };
         }
         return value?.ToString() ?? string.Empty;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
+}
+
+public class HexToBrushConverter : System.Windows.Data.IValueConverter
+{
+    private static readonly Dictionary<string, SolidColorBrush> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+    {
+        var hex = value as string ?? string.Empty;
+        if (Cache.TryGetValue(hex, out var brush))
+            return brush;
+
+        try
+        {
+            var colour = (Color)ColorConverter.ConvertFromString(hex);
+            brush = new SolidColorBrush(colour);
+            brush.Freeze();
+        }
+        catch (FormatException)
+        {
+            brush = Brushes.SlateGray;
+        }
+
+        Cache[hex] = brush;
+        return brush;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)

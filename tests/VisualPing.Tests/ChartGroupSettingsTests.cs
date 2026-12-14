@@ -1,0 +1,80 @@
+using VisualPing.Models;
+using VisualPing.Services;
+using VisualPing.ViewModels;
+
+namespace VisualPing.Tests;
+
+public sealed class ChartGroupSettingsTests
+{
+    [Fact]
+    public void Groups_RoundTripKeepsNameColourAndCharts()
+    {
+        var settings = new PingSettings
+        {
+            Groups = new List<ChartGroupSettings>
+            {
+                new()
+                {
+                    Name = "Web",
+                    ColourHex = "#22C55E",
+                    PixelSize = 6,
+                    ShowSpikeCharts = true,
+                    ProbeKind = ProbeKind.Https,
+                    ChartLayoutMode = ChartLayoutMode.Tiled,
+                    Charts = new List<ChartSettings>
+                    {
+                        new() { Name = "api", ProbeKind = ProbeKind.Https, HttpsUrl = "https://api.example.com/" }
+                    }
+                },
+                new()
+                {
+                    Name = "Edge",
+                    ColourHex = "#EF4444",
+                    Charts = new List<ChartSettings> { new() { Name = "edge", Address = "10.0.0.1" } }
+                }
+            }
+        };
+
+        var loaded = SettingsXml.Deserialize(SettingsXml.Serialize(settings));
+
+        Assert.Equal(2, loaded.Groups.Count);
+        Assert.Equal("Web", loaded.Groups[0].Name);
+        Assert.Equal("#22C55E", loaded.Groups[0].ColourHex);
+        Assert.Equal(6, loaded.Groups[0].PixelSize);
+        Assert.True(loaded.Groups[0].ShowSpikeCharts);
+        Assert.Equal(ChartLayoutMode.Tiled, loaded.Groups[0].ChartLayoutMode);
+        Assert.Single(loaded.Groups[0].Charts);
+        Assert.Equal("api", loaded.Groups[0].Charts[0].Name);
+        Assert.Equal("Edge", loaded.Groups[1].Name);
+        Assert.Equal("10.0.0.1", loaded.Groups[1].Charts[0].Address);
+    }
+
+    [Fact]
+    public void OldFileWithoutGroups_StillLoadsItsFlatCharts()
+    {
+        var settings = new PingSettings
+        {
+            Address = "8.8.8.8",
+            Charts = new List<ChartSettings>
+            {
+                new() { Name = "dns", Address = "8.8.8.8" },
+                new() { Name = "web", HttpsUrl = "https://example.com/" }
+            }
+        };
+
+        var loaded = SettingsXml.Deserialize(SettingsXml.Serialize(settings));
+
+        Assert.Empty(loaded.Groups);
+        Assert.Equal(2, loaded.Charts.Count);
+        Assert.Equal("8.8.8.8", loaded.Address);
+    }
+
+    [Fact]
+    public void NewGroup_StartsWithTheFirstColour()
+    {
+        var group = new ProbeGroup();
+
+        Assert.Equal(ProbeGroup.Colours[0], group.ColourHex);
+        Assert.Equal("0 charts", group.ChartCountText);
+    }
+}

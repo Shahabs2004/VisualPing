@@ -15,7 +15,7 @@ public sealed class ChartsJsonBuilderTests
         => new(ProbeKind.Ping, at ?? Now, false, null, "Timed out", PingStatus: System.Net.NetworkInformation.IPStatus.TimedOut);
 
     private static ChartSeries Series(IReadOnlyList<ProbeSample> samples, string name = "api 1")
-        => new(name, "api.example.com", ProbeKind.Ping, samples, HttpsColorMetric.Total, 1000, 1000, ColourScale.Default);
+        => new(name, "Web", "api.example.com", ProbeKind.Ping, samples, HttpsColorMetric.Total, 1000, 1000, ColourScale.Default);
 
     [Fact]
     public void Build_SendsTheChartName()
@@ -26,6 +26,7 @@ public sealed class ChartsJsonBuilderTests
         var chart = document.RootElement[0];
 
         Assert.Equal("api 1", chart.GetProperty("name").GetString());
+        Assert.Equal("Web", chart.GetProperty("group").GetString());
         Assert.Equal("api.example.com", chart.GetProperty("target").GetString());
         Assert.Equal("Ping", chart.GetProperty("probe").GetString());
     }
