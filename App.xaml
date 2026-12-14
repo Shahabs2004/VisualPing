@@ -26,6 +26,7 @@
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
             <local:MsToSecondsConverter x:Key="MsToSeconds" />
             <local:ChartSortModeToTextConverter x:Key="SortModeToText" />
+            <local:HexToBrushConverter x:Key="HexToBrush" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />

@@ -20,6 +20,7 @@
     <Grid x:Name="windowLayout">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -51,8 +52,93 @@
             </WrapPanel>
         </Border>
 
+        <StackPanel x:Name="tabBar" Grid.Row="1">
+            <Border Background="{StaticResource Surface}"
+                    BorderBrush="{StaticResource Border}"
+                    BorderThickness="0,0,0,1"
+                    Padding="12,4">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Colour" Style="{StaticResource StatisticLabel}" Margin="0,0,6,0" />
+                        <ComboBox Width="60"
+                                  ItemsSource="{x:Static viewModels:ProbeGroup.Colours}"
+                                  SelectedItem="{Binding SelectedGroup.ColourHex, Mode=TwoWay}"
+                                  AutomationProperties.Name="Tab colour"
+                                  Margin="0,0,10,0">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Rectangle Width="16" Height="16" RadiusX="3" RadiusY="3" Fill="{Binding Converter={StaticResource HexToBrush}}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Content="+ Tab"
+                                Command="{Binding AddGroupCommand}"
+                                Style="{StaticResource SecondaryButton}"
+                                Padding="10,4"
+                                MinWidth="0"
+                                Margin="0,0,6,0" />
+                        <Button Content="Duplicate"
+                                Command="{Binding DuplicateGroupCommand}"
+                                CommandParameter="{Binding SelectedGroup}"
+                                Style="{StaticResource SecondaryButton}"
+                                Margin="0,0,6,0" />
+                        <Button Content="Close tab"
+                                Command="{Binding CloseGroupCommand}"
+                                CommandParameter="{Binding SelectedGroup}"
+                                Style="{StaticResource SecondaryButton}" />
+                    </StackPanel>
+                    <TabControl ItemsSource="{Binding Groups}"
+                                SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                                BorderThickness="0"
+                                Background="Transparent"
+                                Padding="0"
+                                AutomationProperties.Name="Chart tabs">
+                        <TabControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal"
+                                            Margin="4,0"
+                                            MouseLeftButtonDown="TabHeader_MouseLeftButtonDown">
+                                    <Rectangle Width="10" Height="10"
+                                               RadiusX="2" RadiusY="2"
+                                               Fill="{Binding ColourHex, Converter={StaticResource HexToBrush}}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,6,0" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="FontSize" Value="13" />
+                                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                             MinWidth="70"
+                                             MinHeight="22"
+                                             Padding="4,1"
+                                             VerticalAlignment="Center"
+                                             KeyDown="TabName_KeyDown"
+                                             LostKeyboardFocus="TabName_LostKeyboardFocus"
+                                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding ChartCountText}"
+                                               Style="{StaticResource MutedText}"
+                                               Margin="6,0,0,0"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </TabControl.ItemTemplate>
+                    </TabControl>
+                </DockPanel>
+            </Border>
+            <Border Height="3" Background="{Binding SelectedGroup.ColourHex, Converter={StaticResource HexToBrush}}" />
+        </StackPanel>
+
         <ScrollViewer x:Name="contentScroll"
-                      Grid.Row="1"
+                      Grid.Row="2"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       FocusVisualStyle="{x:Null}">
@@ -149,6 +235,9 @@
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Charts[0].HistoryVersion}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsSelectedTabEmpty}" Value="True">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsPureDisplay}" Value="True">

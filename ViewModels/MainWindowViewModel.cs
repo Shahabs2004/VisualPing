@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.IO;
 using System.Net.NetworkInformation;
 using System.Text;
@@ -37,7 +38,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _disposed;
     private bool _syncingProbe;
 
-    public ObservableCollection<ProbeChart> Charts { get; } = new();
+    private readonly ObservableCollection<ProbeChart> _noCharts = new();
+    private ProbeChart? _primaryChart;
+    private bool _switchingGroup;
+    private ProbeGroup _selectedGroup = null!;
+
+    public ObservableCollection<ProbeGroup> Groups { get; } = new();
+
+    /// <summary>The charts of the selected tab.</summary>
+    public ObservableCollection<ProbeChart> Charts => _selectedGroup?.Charts ?? _noCharts;
+
+    public ProbeGroup SelectedGroup
+    {
+        get => _selectedGroup;
+        set
+        {
+            var previous = _selectedGroup;
+            if (value is null || ReferenceEquals(previous, value))
+                return;
+
+            if (previous is not null)
+            {
+                CopyDisplaySettingsToGroup(previous);
+                previous.Charts.CollectionChanged -= OnSelectedGroupChartsChanged;
+            }
+
+            if (SetProperty(ref _selectedGroup, value))
+                OnSelectedGroupChanged(value);
+        }
+    }
+
+    public bool IsSelectedTabEmpty => Charts.Count == 0;
 
     [ObservableProperty] private int _intervalMilliseconds = 1000;
     [ObservableProperty] private int _timeoutMilliseconds = 1000;
@@ -102,6 +133,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
+        var initialGroup = new ProbeGroup { Name = "Tab 1", ColourHex = ProbeGroup.Colours[0] };
+        _selectedGroup = initialGroup;
+        initialGroup.Charts.CollectionChanged += OnSelectedGroupChartsChanged;
+        Groups.Add(initialGroup);
+
         var primaryChart = new ProbeChart(_probeMonitor, "127.0.0.1", SelectedProbe)
         {
             IsRemovable = false
@@ -114,7 +150,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         primaryChart.JitterHost = "127.0.0.1";
         primaryChart.JitterPort = 5060;
         primaryChart.PropertyChanged += PrimaryChart_PropertyChanged;
-        Charts.Add(primaryChart);
+        _primaryChart = primaryChart;
+        initialGroup.Charts.Add(primaryChart);
         _probeMonitor.SampleReceived += OnSampleReceived;
         _probeMonitor.StateChanged += OnStateChanged;
         primaryChart.Monitor.StateChanged += (_, _) => _dispatcher.Invoke(() =>
@@ -128,7 +165,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public IProbeHistory History => _probeMonitor.History;
 
-    private ProbeChart? PrimaryChart => Charts.Count > 0 ? Charts[0] : null;
+    private ProbeChart? PrimaryChart => _primaryChart;
 
     public ObservableCollection<LegendItem> LegendItems { get; } = new();
 
@@ -173,6 +210,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedProbeChanged(ProbeKind value)
     {
+        // Switching tabs must not stop probes or clear history.
+        if (_switchingGroup)
+            return;
+
         if (!_syncingProbe && Charts.Count > 0 && Charts[0].SelectedProbe != value)
         {
             _syncingProbe = true;
@@ -320,7 +361,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             var chart = Charts[i];
             var stats = chart.History.GetStatistics();
-            var labels = $"chart=\"{i + 1}\",target=\"{Escape(chart.Target)}\",probe=\"{chart.SelectedProbe}\"";
+            var labels = $"chart=\"{i + 1}\",group=\"{Escape(SelectedGroup.Name)}\",target=\"{Escape(chart.Target)}\",probe=\"{chart.SelectedProbe}\"";
             sb.AppendLine($"visualping_samples{{{labels}}} {stats.Count}");
             sb.AppendLine($"visualping_success{{{labels}}} {stats.SuccessfulCount}");
             sb.AppendLine($"visualping_failures{{{labels}}} {stats.FailedCount}");
@@ -347,6 +388,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             series.Add(new ChartSeries(
                 chart.DisplayName,
+                SelectedGroup.Name,
                 chart.Target,
                 chart.SelectedProbe,
                 chart.History.GetLatest(ChartsJsonBuilder.MaximumSamples),
@@ -367,7 +409,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task ToggleProbeAsync()
     {
-        if (_probeMonitor.IsRunning)
+        if (IsSelectedGroupRunning)
         {
             await StopAllAsync();
             return;
@@ -397,11 +439,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             chart.IsRunning = chart.Monitor.IsRunning;
             if (chart == PrimaryChart)
             {
-                IsRunning = _probeMonitor.IsRunning;
-                ProbeButtonText = IsRunning ? "Stop All" : "Start All";
                 StatusMessage = $"Probing {request.Describe()}";
                 HasStatusError = false;
             }
+
+            UpdateChartRunningState();
         }
         catch (Exception exception)
         {
@@ -421,11 +463,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             await chart.Monitor.StopAsync();
             chart.IsRunning = false;
-            if (chart == PrimaryChart)
-            {
-                IsRunning = _probeMonitor.IsRunning;
-                ProbeButtonText = IsRunning ? "Stop All" : "Start All";
-            }
+            UpdateChartRunningState();
         }
         catch (Exception exception)
         {
@@ -443,7 +481,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         chart.HistoryVersion++;
         chart.StatusMessage = "Ready";
         chart.HasError = false;
-        if (chart == PrimaryChart)
+        if (ReferenceEquals(chart.Monitor, _probeMonitor))
         {
             CurrentValue = "-- ms";
             ConnectTime = "-- ms";
@@ -481,11 +519,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        IsRunning = _probeMonitor.IsRunning;
-        ProbeButtonText = IsRunning ? "Stop All" : "Start All";
-        if (IsRunning)
+        UpdateChartRunningState();
+        if (IsRunning && Charts.Count > 0)
         {
-            StatusMessage = $"Probing {Charts[0].Target}";
+            StatusMessage = Charts.Count == 1
+                ? $"Probing {Charts[0].Target}"
+                : $"Probing {Charts.Count} charts in {SelectedGroup.Name}";
             HasStatusError = false;
         }
     }
@@ -509,8 +548,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        IsRunning = false;
-        ProbeButtonText = "Start All";
+        UpdateChartRunningState();
     }
 
     [RelayCommand]
@@ -619,6 +657,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task SaveSettingsAsync()
     {
+        CopyDisplaySettingsToGroup(SelectedGroup);
+
         var primary = PrimaryChart;
         var settings = new PingSettings
         {
@@ -645,21 +685,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             DnsServer = primary?.DnsServer ?? string.Empty,
             JitterHost = primary?.JitterHost ?? "127.0.0.1",
             JitterPort = primary?.JitterPort ?? 5060,
-            Charts = Charts.Select(chart => new ChartSettings
-            {
-                Name = chart.Name,
-                ProbeKind = chart.SelectedProbe,
-                Address = chart.Address,
-                TcpHost = chart.TcpHost,
-                TcpPort = chart.TcpPort,
-                HttpsUrl = chart.HttpsUrl,
-                DnsHost = chart.DnsHost,
-                DnsServer = chart.DnsServer,
-                JitterHost = chart.JitterHost,
-                JitterPort = chart.JitterPort,
-                HistoryCapacity = chart.Monitor.History.Capacity,
-                ShowHttpsPhases = chart.ShowHttpsPhases
-            }).ToList()
+            Charts = Groups.SelectMany(group => group.Charts).Select(ToChartSettings).ToList(),
+            Groups = Groups.Select(ToGroupSettings).ToList()
         };
 
         try
@@ -688,7 +715,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (settings is null)
                 return;
 
-            await StopAllAsync();
+            await StopAllGroupsAsync();
 
             IntervalMilliseconds = Intervals.Contains(settings.IntervalMilliseconds) ? settings.IntervalMilliseconds : 1000;
             TimeoutMilliseconds = Timeouts.Contains(settings.TimeoutMilliseconds) ? settings.TimeoutMilliseconds : 1000;
@@ -703,79 +730,74 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
 
-            var loadedCharts = settings.Charts is { Count: > 0 }
-                ? settings.Charts
-                : new List<ChartSettings>
+            var groupSettings = settings.Groups is { Count: > 0 }
+                ? settings.Groups
+                : new List<ChartGroupSettings> { LegacyGroup(settings) };
+
+            // Keep the main chart alive: its monitor is the one the app injected.
+            var primary = PrimaryChart;
+            foreach (var oldGroup in Groups.ToList())
+            {
+                foreach (var oldChart in oldGroup.Charts.ToList())
                 {
-                    new ChartSettings
+                    if (!ReferenceEquals(oldChart, primary))
+                        oldChart.Dispose();
+                }
+
+                oldGroup.Charts.CollectionChanged -= OnSelectedGroupChartsChanged;
+                oldGroup.Charts.Clear();
+            }
+
+            Groups.Clear();
+
+            for (var groupIndex = 0; groupIndex < groupSettings.Count; groupIndex++)
+            {
+                var groupSetting = groupSettings[groupIndex];
+                var group = new ProbeGroup
+                {
+                    Name = string.IsNullOrWhiteSpace(groupSetting.Name) ? $"Tab {groupIndex + 1}" : groupSetting.Name.Trim(),
+                    ColourHex = ProbeGroup.Colours.Contains(groupSetting.ColourHex)
+                        ? groupSetting.ColourHex
+                        : ProbeGroup.Colours[groupIndex % ProbeGroup.Colours.Count],
+                    PixelSize = groupSetting.PixelSize is >= 3 and <= 12 ? groupSetting.PixelSize : 4,
+                    ShowGrid = groupSetting.ShowGrid,
+                    ShowSpikeCharts = groupSetting.ShowSpikeCharts,
+                    SelectedColourScale = Enum.IsDefined(groupSetting.ColourScale) ? groupSetting.ColourScale : ColourScale.Default,
+                    SelectedHttpsMetric = Enum.IsDefined(groupSetting.HttpsColourMetric) ? groupSetting.HttpsColourMetric : HttpsColorMetric.Total,
+                    ChartLayoutMode = Enum.IsDefined(groupSetting.ChartLayoutMode) ? groupSetting.ChartLayoutMode : ChartLayoutMode.Auto,
+                    SelectedProbe = Enum.IsDefined(groupSetting.ProbeKind) ? groupSetting.ProbeKind : ProbeKind.Ping
+                };
+
+                var chartSettings = groupSetting.Charts is { Count: > 0 }
+                    ? groupSetting.Charts
+                    : new List<ChartSettings> { LegacyChartSettings(settings) };
+
+                for (var chartIndex = 0; chartIndex < chartSettings.Count; chartIndex++)
+                {
+                    var chartSetting = chartSettings[chartIndex];
+                    var capacity = NormalizeCapacity(chartSetting.HistoryCapacity, settings.HistoryCapacity);
+
+                    ProbeChart chart;
+                    if (groupIndex == 0 && chartIndex == 0 && primary is not null)
                     {
-                        ProbeKind = settings.LastProbe,
-                        Address = settings.Address,
-                        TcpHost = settings.TcpHost,
-                        TcpPort = settings.TcpPort,
-                        HttpsUrl = settings.HttpsUrl,
-                        DnsHost = settings.DnsHost,
-                        DnsServer = settings.DnsServer,
-                        JitterHost = settings.JitterHost,
-                        JitterPort = settings.JitterPort,
-                        HistoryCapacity = settings.HistoryCapacity,
-                        ShowHttpsPhases = settings.ShowHttpsPhases
+                        chart = primary;
                     }
-                };
+                    else
+                    {
+                        var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+                        chart = new ProbeChart(monitor, string.Empty);
+                        monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
+                        WireChart(chart);
+                    }
 
-            while (Charts.Count > 1)
-            {
-                var extraChart = Charts[Charts.Count - 1];
-                Charts.RemoveAt(Charts.Count - 1);
-                extraChart.Dispose();
+                    ApplyChartSettings(chart, chartSetting, capacity);
+                    group.Charts.Add(chart);
+                }
+
+                Groups.Add(group);
             }
 
-            int NormalizeCapacity(int capacity) => capacity is >= 100 and <= 50000 ? capacity : (settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : 50000);
-
-            if (PrimaryChart is { } primary)
-            {
-                var primarySettings = loadedCharts[0];
-                var primaryCapacity = NormalizeCapacity(primarySettings.HistoryCapacity);
-                primary.Monitor.History.Resize(primaryCapacity);
-                primary.HistoryCapacityText = primaryCapacity.ToString();
-                primary.Name = primarySettings.Name ?? string.Empty;
-                primary.Address = string.IsNullOrWhiteSpace(primarySettings.Address) ? "127.0.0.1" : primarySettings.Address.Trim();
-                primary.TcpHost = string.IsNullOrWhiteSpace(primarySettings.TcpHost) ? "127.0.0.1" : primarySettings.TcpHost.Trim();
-                primary.TcpPort = primarySettings.TcpPort is >= 1 and <= 65535 ? primarySettings.TcpPort : 80;
-                primary.HttpsUrl = string.IsNullOrWhiteSpace(primarySettings.HttpsUrl) ? "https://example.com/" : primarySettings.HttpsUrl;
-                primary.DnsHost = string.IsNullOrWhiteSpace(primarySettings.DnsHost) ? "example.com" : primarySettings.DnsHost;
-                primary.DnsServer = primarySettings.DnsServer ?? string.Empty;
-                primary.JitterHost = string.IsNullOrWhiteSpace(primarySettings.JitterHost) ? "127.0.0.1" : primarySettings.JitterHost;
-                primary.JitterPort = primarySettings.JitterPort is >= 1 and <= 65535 ? primarySettings.JitterPort : 5060;
-                primary.ShowHttpsPhases = primarySettings.ShowHttpsPhases;
-                primary.SelectedProbe = Enum.IsDefined(primarySettings.ProbeKind) ? primarySettings.ProbeKind : ProbeKind.Ping;
-            }
-
-            for (var i = 1; i < loadedCharts.Count; i++)
-            {
-                var chartSettings = loadedCharts[i];
-                var capacity = NormalizeCapacity(chartSettings.HistoryCapacity);
-                var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
-                var chart = new ProbeChart(monitor, string.Empty)
-                {
-                    IsRemovable = true
-                };
-                chart.Name = chartSettings.Name ?? string.Empty;
-                chart.Address = string.IsNullOrWhiteSpace(chartSettings.Address) ? "127.0.0.1" : chartSettings.Address.Trim();
-                chart.TcpHost = string.IsNullOrWhiteSpace(chartSettings.TcpHost) ? "127.0.0.1" : chartSettings.TcpHost.Trim();
-                chart.TcpPort = chartSettings.TcpPort is >= 1 and <= 65535 ? chartSettings.TcpPort : 80;
-                chart.HttpsUrl = string.IsNullOrWhiteSpace(chartSettings.HttpsUrl) ? "https://example.com/" : chartSettings.HttpsUrl;
-                chart.DnsHost = string.IsNullOrWhiteSpace(chartSettings.DnsHost) ? "example.com" : chartSettings.DnsHost;
-                chart.DnsServer = chartSettings.DnsServer ?? string.Empty;
-                chart.JitterHost = string.IsNullOrWhiteSpace(chartSettings.JitterHost) ? "127.0.0.1" : chartSettings.JitterHost;
-                chart.JitterPort = chartSettings.JitterPort is >= 1 and <= 65535 ? chartSettings.JitterPort : 5060;
-                chart.HistoryCapacityText = capacity.ToString();
-                chart.ShowHttpsPhases = chartSettings.ShowHttpsPhases;
-                chart.SelectedProbe = Enum.IsDefined(chartSettings.ProbeKind) ? chartSettings.ProbeKind : ProbeKind.Ping;
-                monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
-                WireChart(chart);
-                Charts.Add(chart);
-            }
+            SelectedGroup = Groups[0];
 
             HistoryCapacity = settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : HistoryCapacity;
             HistoryCapacityText = HistoryCapacity.ToString();
@@ -1023,12 +1045,264 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task RemoveProbeAsync(ProbeChart? chart)
     {
-        if (chart is null || Charts.Count <= 1 || chart == PrimaryChart)
+        if (chart is null || chart == PrimaryChart)
             return;
 
         await chart.Monitor.StopAsync();
         Charts.Remove(chart);
         chart.Dispose();
+    }
+
+    private void OnSelectedGroupChanged(ProbeGroup group)
+    {
+        group.Charts.CollectionChanged += OnSelectedGroupChartsChanged;
+
+        _switchingGroup = true;
+        try
+        {
+            PixelSize = group.PixelSize;
+            ShowGrid = group.ShowGrid;
+            ShowSpikeCharts = group.ShowSpikeCharts;
+            SelectedColourScale = group.SelectedColourScale;
+            SelectedHttpsMetric = group.SelectedHttpsMetric;
+            ChartLayoutMode = group.ChartLayoutMode;
+            SelectedProbe = group.SelectedProbe;
+        }
+        finally
+        {
+            _switchingGroup = false;
+        }
+
+        OnPropertyChanged(nameof(Charts));
+        OnPropertyChanged(nameof(IsSelectedTabEmpty));
+        UpdateChartRunningState();
+        UpdateLegend();
+        UpdateStatistics();
+    }
+
+    private void OnSelectedGroupChartsChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
+    {
+        OnPropertyChanged(nameof(IsSelectedTabEmpty));
+        UpdateChartRunningState();
+    }
+
+    private void CopyDisplaySettingsToGroup(ProbeGroup group)
+    {
+        group.PixelSize = PixelSize;
+        group.ShowGrid = ShowGrid;
+        group.ShowSpikeCharts = ShowSpikeCharts;
+        group.SelectedColourScale = SelectedColourScale;
+        group.SelectedHttpsMetric = SelectedHttpsMetric;
+        group.ChartLayoutMode = ChartLayoutMode;
+        group.SelectedProbe = SelectedProbe;
+    }
+
+    private bool IsSelectedGroupRunning => Charts.Any(chart => chart.IsRunning);
+
+    private void UpdateChartRunningState()
+    {
+        IsRunning = IsSelectedGroupRunning;
+        ProbeButtonText = IsRunning ? "Stop All" : "Start All";
+    }
+
+    [RelayCommand]
+    private void AddGroup()
+    {
+        var group = new ProbeGroup
+        {
+            Name = $"Tab {Groups.Count + 1}",
+            ColourHex = ProbeGroup.Colours[Groups.Count % ProbeGroup.Colours.Count]
+        };
+
+        CopyDisplaySettingsToGroup(group);
+        Groups.Add(group);
+        SelectedGroup = group;
+    }
+
+    [RelayCommand]
+    private void DuplicateGroup(ProbeGroup? group)
+    {
+        if (group is null)
+            return;
+
+        var copy = new ProbeGroup
+        {
+            Name = string.IsNullOrWhiteSpace(group.Name) ? "Tab copy" : $"{group.Name} copy",
+            ColourHex = group.ColourHex,
+            PixelSize = group.PixelSize,
+            ShowGrid = group.ShowGrid,
+            ShowSpikeCharts = group.ShowSpikeCharts,
+            SelectedColourScale = group.SelectedColourScale,
+            SelectedHttpsMetric = group.SelectedHttpsMetric,
+            ChartLayoutMode = group.ChartLayoutMode,
+            SelectedProbe = group.SelectedProbe
+        };
+
+        foreach (var source in group.Charts)
+        {
+            var capacity = source.Monitor.History.Capacity;
+            var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+            var chart = new ProbeChart(monitor, string.Empty)
+            {
+                Name = source.Name,
+                HistoryCapacityText = capacity.ToString(),
+                ShowHttpsPhases = source.ShowHttpsPhases
+            };
+
+            CopyChartConfiguration(chart, source);
+            monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
+            WireChart(chart);
+            copy.Charts.Add(chart);
+        }
+
+        Groups.Add(copy);
+        SelectedGroup = copy;
+    }
+
+    [RelayCommand]
+    private async Task CloseGroupAsync(ProbeGroup? group)
+    {
+        if (group is null)
+            return;
+
+        if (Groups.Count <= 1)
+        {
+            StatusMessage = "Keep at least one tab.";
+            HasStatusError = true;
+            return;
+        }
+
+        if (PrimaryChart is { } primary && group.Charts.Contains(primary))
+        {
+            StatusMessage = "The tab with the main chart cannot be closed.";
+            HasStatusError = true;
+            return;
+        }
+
+        if (ReferenceEquals(group, SelectedGroup))
+            SelectedGroup = Groups.First(candidate => !ReferenceEquals(candidate, group));
+
+        foreach (var chart in group.Charts.ToList())
+        {
+            try
+            {
+                await chart.Monitor.StopAsync();
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Unable to stop probe monitoring.");
+            }
+
+            chart.Dispose();
+        }
+
+        group.Charts.Clear();
+        Groups.Remove(group);
+        UpdateChartRunningState();
+        StatusMessage = "Tab closed.";
+        HasStatusError = false;
+    }
+
+    private async Task StopAllGroupsAsync()
+    {
+        foreach (var group in Groups.ToList())
+        {
+            foreach (var chart in group.Charts.ToList())
+            {
+                try
+                {
+                    await chart.Monitor.StopAsync();
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogError(exception, "Unable to stop probe monitoring.");
+                }
+
+                chart.IsRunning = false;
+            }
+        }
+
+        UpdateChartRunningState();
+    }
+
+    private static int NormalizeCapacity(int capacity, int fallback)
+        => capacity is >= 100 and <= 50000 ? capacity : fallback is >= 100 and <= 50000 ? fallback : 50000;
+
+    private static ChartSettings LegacyChartSettings(PingSettings settings) => new()
+    {
+        ProbeKind = settings.LastProbe,
+        Address = settings.Address,
+        TcpHost = settings.TcpHost,
+        TcpPort = settings.TcpPort,
+        HttpsUrl = settings.HttpsUrl,
+        DnsHost = settings.DnsHost,
+        DnsServer = settings.DnsServer,
+        JitterHost = settings.JitterHost,
+        JitterPort = settings.JitterPort,
+        HistoryCapacity = settings.HistoryCapacity,
+        ShowHttpsPhases = settings.ShowHttpsPhases
+    };
+
+    private static ChartGroupSettings LegacyGroup(PingSettings settings) => new()
+    {
+        Name = "Tab 1",
+        ColourHex = ProbeGroup.Colours[0],
+        PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4,
+        ShowGrid = settings.ShowGrid,
+        ShowSpikeCharts = settings.ShowSpikeCharts,
+        ColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default,
+        HttpsColourMetric = settings.HttpsColorMetric,
+        ProbeKind = settings.LastProbe,
+        Charts = settings.Charts is { Count: > 0 }
+            ? settings.Charts
+            : new List<ChartSettings> { LegacyChartSettings(settings) }
+    };
+
+    private static ChartSettings ToChartSettings(ProbeChart chart) => new()
+    {
+        Name = chart.Name,
+        ProbeKind = chart.SelectedProbe,
+        Address = chart.Address,
+        TcpHost = chart.TcpHost,
+        TcpPort = chart.TcpPort,
+        HttpsUrl = chart.HttpsUrl,
+        DnsHost = chart.DnsHost,
+        DnsServer = chart.DnsServer,
+        JitterHost = chart.JitterHost,
+        JitterPort = chart.JitterPort,
+        HistoryCapacity = chart.Monitor.History.Capacity,
+        ShowHttpsPhases = chart.ShowHttpsPhases
+    };
+
+    private static ChartGroupSettings ToGroupSettings(ProbeGroup group) => new()
+    {
+        Name = group.Name,
+        ColourHex = group.ColourHex,
+        PixelSize = group.PixelSize,
+        ShowGrid = group.ShowGrid,
+        ShowSpikeCharts = group.ShowSpikeCharts,
+        ColourScale = group.SelectedColourScale,
+        HttpsColourMetric = group.SelectedHttpsMetric,
+        ChartLayoutMode = group.ChartLayoutMode,
+        ProbeKind = group.SelectedProbe,
+        Charts = group.Charts.Select(ToChartSettings).ToList()
+    };
+
+    private static void ApplyChartSettings(ProbeChart chart, ChartSettings chartSettings, int capacity)
+    {
+        chart.Monitor.History.Resize(capacity);
+        chart.HistoryCapacityText = capacity.ToString();
+        chart.Name = chartSettings.Name ?? string.Empty;
+        chart.Address = string.IsNullOrWhiteSpace(chartSettings.Address) ? "127.0.0.1" : chartSettings.Address.Trim();
+        chart.TcpHost = string.IsNullOrWhiteSpace(chartSettings.TcpHost) ? "127.0.0.1" : chartSettings.TcpHost.Trim();
+        chart.TcpPort = chartSettings.TcpPort is >= 1 and <= 65535 ? chartSettings.TcpPort : 80;
+        chart.HttpsUrl = string.IsNullOrWhiteSpace(chartSettings.HttpsUrl) ? "https://example.com/" : chartSettings.HttpsUrl;
+        chart.DnsHost = string.IsNullOrWhiteSpace(chartSettings.DnsHost) ? "example.com" : chartSettings.DnsHost;
+        chart.DnsServer = chartSettings.DnsServer ?? string.Empty;
+        chart.JitterHost = string.IsNullOrWhiteSpace(chartSettings.JitterHost) ? "127.0.0.1" : chartSettings.JitterHost;
+        chart.JitterPort = chartSettings.JitterPort is >= 1 and <= 65535 ? chartSettings.JitterPort : 5060;
+        chart.ShowHttpsPhases = chartSettings.ShowHttpsPhases;
+        chart.SelectedProbe = Enum.IsDefined(chartSettings.ProbeKind) ? chartSettings.ProbeKind : ProbeKind.Ping;
     }
 
     [RelayCommand]
@@ -1163,12 +1437,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_disposed)
                 return;
 
-            IsRunning = _probeMonitor.IsRunning;
-            ProbeButtonText = IsRunning ? "Stop All" : "Start All";
             if (PrimaryChart is { } primaryChart)
             {
-                primaryChart.IsRunning = IsRunning;
+                primaryChart.IsRunning = primaryChart.Monitor.IsRunning;
             }
+
+            UpdateChartRunningState();
 
             if (!HasStatusError)
                 StatusMessage = IsRunning ? $"Probing {DescribeCurrentTarget()}" : "Ready";
@@ -1290,10 +1564,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _metricsServer.Dispose();
         _probeMonitor.SampleReceived -= OnSampleReceived;
         _probeMonitor.StateChanged -= OnStateChanged;
-        foreach (var chart in Charts)
+        foreach (var group in Groups)
         {
-            chart.Monitor.StopAsync().GetAwaiter().GetResult();
-            chart.Dispose();
+            foreach (var chart in group.Charts)
+            {
+                chart.Monitor.StopAsync().GetAwaiter().GetResult();
+                chart.Dispose();
+            }
         }
     }
 }

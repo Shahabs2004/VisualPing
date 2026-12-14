@@ -12,6 +12,7 @@ namespace VisualPing.Services;
 /// </summary>
 public sealed record ChartSeries(
     string Name,
+    string Group,
     string Target,
     ProbeKind Kind,
     IReadOnlyList<ProbeSample> Samples,
@@ -52,6 +53,7 @@ public static class ChartsJsonBuilder
         var paletteIndexes = new Dictionary<Color, int>();
 
         builder.Append("{\"name\":\"").Append(Escape(chart.Name)).Append('"');
+        builder.Append(",\"group\":\"").Append(Escape(chart.Group)).Append('"');
         builder.Append(",\"target\":\"").Append(Escape(chart.Target)).Append('"');
         builder.Append(",\"probe\":\"").Append(Escape(chart.Kind.ToString())).Append('"');
 
