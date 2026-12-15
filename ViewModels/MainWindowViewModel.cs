@@ -89,6 +89,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showHeatmapCharts = true;
     [ObservableProperty] private bool _showSpikeCharts;
     [ObservableProperty] private bool _showBarCharts;
+
+    public bool NoChartTypesSelected => !ShowHeatmapCharts && !ShowSpikeCharts && !ShowBarCharts;
+
+    partial void OnShowHeatmapChartsChanged(bool value) => OnPropertyChanged(nameof(NoChartTypesSelected));
+    partial void OnShowSpikeChartsChanged(bool value) => OnPropertyChanged(nameof(NoChartTypesSelected));
+    partial void OnShowBarChartsChanged(bool value) => OnPropertyChanged(nameof(NoChartTypesSelected));
     [ObservableProperty] private bool _enableHttpEndpoint;
     [ObservableProperty] private int _httpEndpointPort = 9090;
     [ObservableProperty] private int _pixelSize = 4;

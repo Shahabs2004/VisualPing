@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Windows.Media;
 using VisualPing.Models;
 using VisualPing.Services;
 
@@ -68,6 +69,8 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
 
     [ObservableProperty] private bool _isRemovable = true;
 
+    [ObservableProperty] private Brush _lastPingBrush = Brushes.Gray;
+
     [ObservableProperty] private bool _showHttpsPhases;
 
     [ObservableProperty] private bool _isRunning;
@@ -119,6 +122,12 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
             LastFirstByteText = latestSample.FirstByteMilliseconds.HasValue ? $"{latestSample.FirstByteMilliseconds.Value:F1} ms" : "-- ms";
             LastAddressCountText = latestSample.AddressCount.HasValue ? latestSample.AddressCount.Value.ToString("N0") : "--";
         }
+
+        LastPingBrush = latestSample is null
+            ? Brushes.Gray
+            : latestSample.IsSuccess
+                ? Brushes.LimeGreen
+                : Brushes.IndianRed;
 
         double? min = null;
         double? max = null;

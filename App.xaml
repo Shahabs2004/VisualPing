@@ -29,6 +29,7 @@
             <local:HexToBrushConverter x:Key="HexToBrush" />
             <local:BoolToFontWeightConverter x:Key="BoolToFontWeight" />
             <local:BoolToFlowDirectionConverter x:Key="BoolToFlowDirection" />
+            <local:BoolToGridLengthConverter x:Key="BoolToGridLength" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />

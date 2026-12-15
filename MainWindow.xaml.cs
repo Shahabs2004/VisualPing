@@ -201,7 +201,7 @@ public partial class MainWindow : Window
         contentScroll.VerticalScrollBarVisibility = !isPureDisplay && (isCompact || isTiled)
             ? ScrollBarVisibility.Auto
             : ScrollBarVisibility.Disabled;
-        contentGrid.Margin = isPureDisplay ? new Thickness(0) : new Thickness(20);
+        contentGrid.Margin = new Thickness(0);
         contentGrid.RowDefinitions[0].Height = !isPureDisplay && isCompact
             ? GridLength.Auto
             : new GridLength(1, GridUnitType.Star);
@@ -211,9 +211,9 @@ public partial class MainWindow : Window
         Grid.SetColumnSpan(graphHost, 1);
         graphHost.Height = !isPureDisplay && isCompact ? 260 : double.NaN;
         graphHost.MinHeight = isPureDisplay ? 0 : 160;
-        graphHost.Margin = isPureDisplay ? new Thickness(0) : new Thickness(0, 0, 10, 0);
-        graphHost.BorderThickness = isPureDisplay ? new Thickness(0) : new Thickness(1);
-        graphHost.CornerRadius = new CornerRadius(isPureDisplay ? 0 : 10);
+        graphHost.Margin = new Thickness(0);
+        graphHost.BorderThickness = new Thickness(0);
+        graphHost.CornerRadius = new CornerRadius(0);
 
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
     }
@@ -232,9 +232,6 @@ public partial class MainWindow : Window
         };
 
         var isTop = placement == TabPlacement.Top;
-        tabActions.Orientation = isTop ? Orientation.Horizontal : Orientation.Vertical;
-        DockPanel.SetDock(tabActions, isTop ? Dock.Right : Dock.Bottom);
-        tabActions.Margin = isTop ? new Thickness(0) : new Thickness(0, 8, 0, 0);
 
         leftTabColumn.Width = new GridLength(0);
         rightTabColumn.Width = new GridLength(0);
@@ -545,6 +542,15 @@ public class BoolToFlowDirectionConverter : System.Windows.Data.IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         => value is true ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
+}
+
+public class BoolToGridLengthConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => value is true ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
 
     public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         => throw new System.NotSupportedException();
