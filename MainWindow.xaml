@@ -50,19 +50,53 @@
                             ToolTip="Settings"
                             Command="{Binding OpenSettingsCommand}"
                             Style="{StaticResource SecondaryButton}"
-                            Padding="8,4" MinWidth="0" Margin="0,0,8,0" />
+                            Padding="6,2" MinWidth="0" Margin="0,0,6,0" />
                     <Button Content="{Binding ProbeButtonText}" Command="{Binding ToggleProbeCommand}"
                             Style="{StaticResource PrimaryButton}"
-                            VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button Content="Clear All" Command="{Binding ClearAllCommand}"
+                            VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Start or stop monitoring" />
+                    <Button Content="🗑" FontFamily="Segoe UI Symbol" FontSize="14"
+                            ToolTip="Clear all"
+                            Command="{Binding ClearAllCommand}"
                             Style="{StaticResource SecondaryButton}"
-                            VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <Button Content="All Monitor" Click="ExpandAllMonitors_Click"
+                            VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,2" MinWidth="0" />
+                    <Button Content="All Monitor" FontSize="12"
+                            ToolTip="All monitor (full screen)"
+                            Click="ExpandAllMonitors_Click"
                             Style="{StaticResource SecondaryButton}"
-                            VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <CheckBox Content="Heatmap" IsChecked="{Binding ShowHeatmapCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <CheckBox Content="Spike" IsChecked="{Binding ShowSpikeCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <CheckBox Content="Bars" IsChecked="{Binding ShowBarCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,0,0" />
+                            VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,2" MinWidth="0" />
+                    <CheckBox Content="Heatmap" IsChecked="{Binding ShowHeatmapCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <CheckBox Content="Spike" IsChecked="{Binding ShowSpikeCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <CheckBox Content="Bars" IsChecked="{Binding ShowBarCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox Width="44"
+                              ItemsSource="{x:Static viewModels:ProbeGroup.Colours}"
+                              SelectedItem="{Binding SelectedGroup.ColourHex, Mode=TwoWay}"
+                              ToolTip="Tab colour"
+                              AutomationProperties.Name="Tab colour"
+                              Margin="0,0,6,0"
+                              VerticalAlignment="Center" >
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <Rectangle Width="16" Height="16" RadiusX="3" RadiusY="3" Fill="{Binding Converter={StaticResource HexToBrush}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="＋" FontFamily="Segoe UI Symbol" FontSize="14"
+                            ToolTip="Add tab"
+                            Command="{Binding AddGroupCommand}"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="6,2" MinWidth="0" Margin="0,0,4,0" />
+                    <Button Content="⧉" FontFamily="Segoe UI Symbol" FontSize="14"
+                            ToolTip="Duplicate tab"
+                            Command="{Binding DuplicateGroupCommand}"
+                            CommandParameter="{Binding SelectedGroup}"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="6,2" MinWidth="0" Margin="0,0,4,0" />
+                    <Button Content="✕" FontFamily="Segoe UI Symbol" FontSize="14"
+                            ToolTip="Close tab"
+                            Command="{Binding CloseGroupCommand}"
+                            CommandParameter="{Binding SelectedGroup}"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="6,2" MinWidth="0" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -73,38 +107,6 @@
                     BorderThickness="0,0,0,1"
                     Padding="12,4">
                 <DockPanel x:Name="tabDock">
-                    <StackPanel x:Name="tabActions"
-                                DockPanel.Dock="Right"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center">
-                        <TextBlock Text="Colour" Style="{StaticResource StatisticLabel}" Margin="0,0,6,0" />
-                        <ComboBox Width="60"
-                                  ItemsSource="{x:Static viewModels:ProbeGroup.Colours}"
-                                  SelectedItem="{Binding SelectedGroup.ColourHex, Mode=TwoWay}"
-                                  AutomationProperties.Name="Tab colour"
-                                  Margin="0,0,10,0">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Rectangle Width="16" Height="16" RadiusX="3" RadiusY="3" Fill="{Binding Converter={StaticResource HexToBrush}}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <Button Content="+ Tab"
-                                Command="{Binding AddGroupCommand}"
-                                Style="{StaticResource SecondaryButton}"
-                                Padding="10,4"
-                                MinWidth="0"
-                                Margin="0,0,6,0" />
-                        <Button Content="Duplicate"
-                                Command="{Binding DuplicateGroupCommand}"
-                                CommandParameter="{Binding SelectedGroup}"
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="0,0,6,0" />
-                        <Button Content="Close tab"
-                                Command="{Binding CloseGroupCommand}"
-                                CommandParameter="{Binding SelectedGroup}"
-                                Style="{StaticResource SecondaryButton}" />
-                    </StackPanel>
                     <TabControl x:Name="tabsControl"
                                 ItemsSource="{Binding Groups}"
                                 SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
@@ -112,6 +114,9 @@
                                 Background="Transparent"
                                 Padding="0"
                                 AutomationProperties.Name="Chart tabs">
+                        <TabControl.ContentTemplate>
+                            <DataTemplate />
+                        </TabControl.ContentTemplate>
                         <TabControl.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal"
@@ -162,7 +167,7 @@
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       FocusVisualStyle="{x:Null}">
-            <Grid x:Name="contentGrid" Margin="20">
+            <Grid x:Name="contentGrid" Margin="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -175,11 +180,11 @@
                         Grid.Row="0"
                         Grid.Column="0"
                         MinHeight="160"
-                        Margin="0,0,10,0"
+                        Margin="0"
                         Background="Black"
                         BorderBrush="{StaticResource Border}"
-                        BorderThickness="1"
-                        CornerRadius="10"
+                        BorderThickness="0"
+                        CornerRadius="0"
                         ClipToBounds="True">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -204,9 +209,10 @@
                                             Background="Black">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="{Binding DataContext.ShowHeatmapCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToGridLength}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.ShowSpikeCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToGridLength}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.ShowBarCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToGridLength}}" />
+                                                <ColumnDefinition Width="{Binding DataContext.NoChartTypesSelected, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToGridLength}}" />
                                             </Grid.ColumnDefinitions>
                                             <controls:ProbeHeatmapControl Grid.Column="0"
                                                                          History="{Binding History}"
@@ -224,21 +230,21 @@
                                                                          MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown">
                                             </controls:ProbeHeatmapControl>
                                             <controls:LatencyLineChartControl Grid.Column="1"
-                                                                             Width="140"
-                                                                             Margin="4,0,0,0"
+                                                                             Margin="0"
                                                                              History="{Binding History}"
                                                                              RefreshTrigger="{Binding HistoryVersion}"
                                                                              Visibility="{Binding DataContext.ShowSpikeCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
                                                                              MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
                                             <controls:LatencyBarChartControl Grid.Column="2"
-                                                                            Width="140"
-                                                                            Margin="4,0,0,0"
+                                                                            Margin="0"
                                                                             History="{Binding History}"
                                                                             RefreshTrigger="{Binding HistoryVersion}"
                                                                             Visibility="{Binding DataContext.ShowBarCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
                                                                             MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
+                                            <Border Grid.Column="3"
+                                                    Background="{Binding LastPingBrush}" />
                                             <TextBlock Text="{Binding DisplayName}"
-                                                       Grid.ColumnSpan="3"
+                                                       Grid.ColumnSpan="4"
                                                        Panel.ZIndex="10"
                                                        FlowDirection="{Binding DataContext.TitleRightToLeft, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToFlowDirection}}"
                                                        Foreground="White"
