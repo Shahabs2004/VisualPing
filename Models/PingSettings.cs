@@ -29,6 +29,14 @@ public sealed class PingSettings
     public bool TitleRightToLeft { get; set; }
     public HorizontalAlignment TitleAlignment { get; set; } = HorizontalAlignment.Left;
 
+    public string SqlServer { get; set; } = "localhost";
+    public string SqlDatabase { get; set; } = string.Empty;
+    public int SqlAuthMode { get; set; }
+    public string SqlUserName { get; set; } = string.Empty;
+    public string SqlPassword { get; set; } = string.Empty;
+    public bool SqlTrustServerCertificate { get; set; } = true;
+    public string SqlQuery { get; set; } = string.Empty;
+
     public ProbeKind LastProbe { get; set; } = ProbeKind.Ping;
     public HttpsColorMetric HttpsColorMetric { get; set; } = HttpsColorMetric.Total;
     public ColourScale ColourScale { get; set; } = ColourScale.Default;

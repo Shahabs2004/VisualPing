@@ -97,6 +97,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _titleFontBold = true;
     [ObservableProperty] private bool _titleRightToLeft;
     [ObservableProperty] private HorizontalAlignment _titleAlignment = HorizontalAlignment.Left;
+
+    [ObservableProperty] private string _sqlImportServer = "localhost";
+    [ObservableProperty] private string _sqlImportDatabase = string.Empty;
+    [ObservableProperty] private int _sqlImportAuthMode;
+    [ObservableProperty] private string _sqlImportUserName = string.Empty;
+    [ObservableProperty] private string _sqlImportPassword = string.Empty;
+    [ObservableProperty] private bool _sqlImportTrustServerCertificate = true;
+    [ObservableProperty] private string _sqlImportQuery = string.Empty;
     [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private TabPlacement _tabPlacement = TabPlacement.Top;
@@ -735,6 +743,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontBold = TitleFontBold,
             TitleRightToLeft = TitleRightToLeft,
             TitleAlignment = TitleAlignment,
+            SqlServer = SqlImportServer,
+            SqlDatabase = SqlImportDatabase,
+            SqlAuthMode = SqlImportAuthMode,
+            SqlUserName = SqlImportUserName,
+            SqlPassword = SqlImportPassword,
+            SqlTrustServerCertificate = SqlImportTrustServerCertificate,
+            SqlQuery = SqlImportQuery,
             LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
             LastProbe = primary?.SelectedProbe ?? SelectedProbe,
             HttpsColorMetric = SelectedHttpsMetric,
@@ -799,6 +814,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontBold = settings.TitleFontBold;
             TitleRightToLeft = settings.TitleRightToLeft;
             TitleAlignment = settings.TitleAlignment;
+            SqlImportServer = string.IsNullOrWhiteSpace(settings.SqlServer) ? "localhost" : settings.SqlServer;
+            SqlImportDatabase = settings.SqlDatabase ?? string.Empty;
+            SqlImportAuthMode = settings.SqlAuthMode is 0 or 1 ? settings.SqlAuthMode : 0;
+            SqlImportUserName = settings.SqlUserName ?? string.Empty;
+            SqlImportPassword = settings.SqlPassword ?? string.Empty;
+            SqlImportTrustServerCertificate = settings.SqlTrustServerCertificate;
+            SqlImportQuery = string.IsNullOrWhiteSpace(settings.SqlQuery) ? string.Empty : settings.SqlQuery;
             LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
@@ -904,6 +926,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Owner = System.Windows.Application.Current.MainWindow
         };
         window.ShowDialog();
+    }
+
+    public async Task SaveSqlImportSettingsAsync()
+    {
+        try
+        {
+            var settings = await _settingsService.LoadAsync() ?? new PingSettings();
+            settings.SqlServer = SqlImportServer;
+            settings.SqlDatabase = SqlImportDatabase;
+            settings.SqlAuthMode = SqlImportAuthMode;
+            settings.SqlUserName = SqlImportUserName;
+            settings.SqlPassword = SqlImportPassword;
+            settings.SqlTrustServerCertificate = SqlImportTrustServerCertificate;
+            settings.SqlQuery = SqlImportQuery;
+            await _settingsService.SaveAsync(settings);
+        }
+        catch
+        {
+            // Best effort: connection settings are not critical.
+        }
     }
 
     private SettingsWindow? _settingsWindow;

@@ -16,7 +16,13 @@ public partial class SqlImportWindow : Window
     {
         InitializeComponent();
         _viewModel = viewModel;
-        queryBox.Text = DefaultQuery;
+        serverBox.Text = string.IsNullOrWhiteSpace(_viewModel.SqlImportServer) ? "localhost" : _viewModel.SqlImportServer;
+        databaseBox.Text = _viewModel.SqlImportDatabase ?? string.Empty;
+        authCombo.SelectedIndex = _viewModel.SqlImportAuthMode is 0 or 1 ? _viewModel.SqlImportAuthMode : 0;
+        trustCertBox.IsChecked = _viewModel.SqlImportTrustServerCertificate;
+        userBox.Text = _viewModel.SqlImportUserName ?? string.Empty;
+        passwordBox.Password = _viewModel.SqlImportPassword ?? string.Empty;
+        queryBox.Text = string.IsNullOrWhiteSpace(_viewModel.SqlImportQuery) ? DefaultQuery : _viewModel.SqlImportQuery;
         UpdateAuthFields();
         authCombo.SelectionChanged += (_, _) => UpdateAuthFields();
     }
@@ -69,8 +75,21 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
         return builder.ConnectionString;
     }
 
+    private void SyncToViewModel()
+    {
+        _viewModel.SqlImportServer = serverBox.Text.Trim();
+        _viewModel.SqlImportDatabase = databaseBox.Text.Trim();
+        _viewModel.SqlImportAuthMode = authCombo.SelectedIndex;
+        _viewModel.SqlImportTrustServerCertificate = trustCertBox.IsChecked == true;
+        _viewModel.SqlImportUserName = userBox.Text.Trim();
+        _viewModel.SqlImportPassword = passwordBox.Password;
+        _viewModel.SqlImportQuery = queryBox.Text;
+    }
+
     private async void TestConnection_Click(object sender, RoutedEventArgs e)
     {
+        SyncToViewModel();
+        await _viewModel.SaveSqlImportSettingsAsync();
         statusText.Text = "Testing connection...";
         statusText.Foreground = System.Windows.Media.Brushes.Gray;
 
@@ -90,6 +109,8 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
 
     private async void FetchPreview_Click(object sender, RoutedEventArgs e)
     {
+        SyncToViewModel();
+        await _viewModel.SaveSqlImportSettingsAsync();
         statusText.Text = "Fetching data...";
         statusText.Foreground = System.Windows.Media.Brushes.Gray;
 
@@ -128,6 +149,8 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
 
         try
         {
+            SyncToViewModel();
+            await _viewModel.SaveSqlImportSettingsAsync();
             var table = await FetchDataAsync();
             var added = 0;
             var skipped = 0;
@@ -253,8 +276,10 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
         };
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private async void Close_Click(object sender, RoutedEventArgs e)
     {
+        SyncToViewModel();
+        await _viewModel.SaveSqlImportSettingsAsync();
         Close();
     }
 }
