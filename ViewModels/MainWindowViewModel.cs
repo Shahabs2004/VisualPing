@@ -816,7 +816,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleAlignment = settings.TitleAlignment;
             SqlImportServer = string.IsNullOrWhiteSpace(settings.SqlServer) ? "localhost" : settings.SqlServer;
             SqlImportDatabase = settings.SqlDatabase ?? string.Empty;
-            SqlImportAuthMode = settings.SqlAuthMode is 0 or 1 ? settings.SqlAuthMode : 0;
+            SqlImportAuthMode = Math.Clamp(settings.SqlAuthMode, 0, 1);
             SqlImportUserName = settings.SqlUserName ?? string.Empty;
             SqlImportPassword = settings.SqlPassword ?? string.Empty;
             SqlImportTrustServerCertificate = settings.SqlTrustServerCertificate;

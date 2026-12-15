@@ -18,7 +18,7 @@ public partial class SqlImportWindow : Window
         _viewModel = viewModel;
         serverBox.Text = string.IsNullOrWhiteSpace(_viewModel.SqlImportServer) ? "localhost" : _viewModel.SqlImportServer;
         databaseBox.Text = _viewModel.SqlImportDatabase ?? string.Empty;
-        authCombo.SelectedIndex = _viewModel.SqlImportAuthMode is 0 or 1 ? _viewModel.SqlImportAuthMode : 0;
+        authCombo.SelectedIndex = Math.Clamp(_viewModel.SqlImportAuthMode, 0, 1);
         trustCertBox.IsChecked = _viewModel.SqlImportTrustServerCertificate;
         userBox.Text = _viewModel.SqlImportUserName ?? string.Empty;
         passwordBox.Password = _viewModel.SqlImportPassword ?? string.Empty;
@@ -269,7 +269,7 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
         {
             "ping" => ProbeKind.Ping,
             "tcp" => ProbeKind.Tcp,
-            "https" or "http" => ProbeKind.Https,
+            "https" => ProbeKind.Https,
             "dns" => ProbeKind.Dns,
             "jitter" => ProbeKind.Jitter,
             _ => defaultKind,
