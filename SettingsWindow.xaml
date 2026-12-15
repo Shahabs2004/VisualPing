@@ -177,7 +177,10 @@
                                   SelectedItem="{Binding TitleFontSize, Mode=TwoWay}" Margin="0,0,0,12" />
 
                         <CheckBox Content="Bold" IsChecked="{Binding TitleFontBold, Mode=TwoWay}" Margin="0,0,0,8" />
-                        <CheckBox Content="Right-to-left labels" IsChecked="{Binding TitleRightToLeft, Mode=TwoWay}" Margin="0,0,0,12" />
+                        <CheckBox Content="Right-to-left labels" IsChecked="{Binding TitleRightToLeft, Mode=TwoWay}" Margin="0,0,0,8" />
+                        <TextBlock Text="Label alignment" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{x:Static viewModels:MainWindowViewModel.TitleAlignments}"
+                                  SelectedItem="{Binding TitleAlignment, Mode=TwoWay}" Margin="0,0,0,12" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

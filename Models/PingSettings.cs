@@ -1,3 +1,4 @@
+using System.Windows;
 using VisualPing.ViewModels;
 
 namespace VisualPing.Models;
@@ -26,6 +27,7 @@ public sealed class PingSettings
     public double TitleFontSize { get; set; } = 11;
     public bool TitleFontBold { get; set; } = true;
     public bool TitleRightToLeft { get; set; }
+    public HorizontalAlignment TitleAlignment { get; set; } = HorizontalAlignment.Left;
 
     public ProbeKind LastProbe { get; set; } = ProbeKind.Ping;
     public HttpsColorMetric HttpsColorMetric { get; set; } = HttpsColorMetric.Total;

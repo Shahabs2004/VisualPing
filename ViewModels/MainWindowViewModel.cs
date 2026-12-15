@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -24,6 +25,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<int> PixelSizes { get; } = new[] { 3, 4, 6, 8, 12 };
     public static IReadOnlyList<string> FontFamilies { get; } = System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
     public static IReadOnlyList<double> TitleFontSizes { get; } = new[] { 9d, 10d, 11d, 12d, 13d, 14d, 16d, 18d, 20d };
+    public static IReadOnlyList<HorizontalAlignment> TitleAlignments { get; } = new[] { HorizontalAlignment.Left, HorizontalAlignment.Right };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
     public static IReadOnlyList<ColourScale> ColourScales { get; } = Enum.GetValues<ColourScale>();
@@ -94,6 +96,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _titleFontSize = 11;
     [ObservableProperty] private bool _titleFontBold = true;
     [ObservableProperty] private bool _titleRightToLeft;
+    [ObservableProperty] private HorizontalAlignment _titleAlignment = HorizontalAlignment.Left;
     [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private TabPlacement _tabPlacement = TabPlacement.Top;
@@ -731,6 +734,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontSize = TitleFontSize,
             TitleFontBold = TitleFontBold,
             TitleRightToLeft = TitleRightToLeft,
+            TitleAlignment = TitleAlignment,
             LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
             LastProbe = primary?.SelectedProbe ?? SelectedProbe,
             HttpsColorMetric = SelectedHttpsMetric,
@@ -794,6 +798,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontSize = settings.TitleFontSize is >= 6 and <= 40 ? settings.TitleFontSize : 11;
             TitleFontBold = settings.TitleFontBold;
             TitleRightToLeft = settings.TitleRightToLeft;
+            TitleAlignment = settings.TitleAlignment;
             LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
@@ -832,6 +837,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     TitleFontSize = groupSetting.TitleFontSize is >= 6 and <= 40 ? groupSetting.TitleFontSize : 11,
                     TitleFontBold = groupSetting.TitleFontBold,
                     TitleRightToLeft = groupSetting.TitleRightToLeft,
+                    TitleAlignment = groupSetting.TitleAlignment,
                     ShowGrid = groupSetting.ShowGrid,
                     ShowHeatmapCharts = groupSetting.ShowHeatmapCharts,
                     ShowSpikeCharts = groupSetting.ShowSpikeCharts,
@@ -1187,6 +1193,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontSize = group.TitleFontSize;
             TitleFontBold = group.TitleFontBold;
             TitleRightToLeft = group.TitleRightToLeft;
+            TitleAlignment = group.TitleAlignment;
             ShowGrid = group.ShowGrid;
             ShowHeatmapCharts = group.ShowHeatmapCharts;
             ShowSpikeCharts = group.ShowSpikeCharts;
@@ -1221,6 +1228,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         group.TitleFontSize = TitleFontSize;
         group.TitleFontBold = TitleFontBold;
         group.TitleRightToLeft = TitleRightToLeft;
+        group.TitleAlignment = TitleAlignment;
         group.ShowGrid = ShowGrid;
         group.ShowHeatmapCharts = ShowHeatmapCharts;
         group.ShowSpikeCharts = ShowSpikeCharts;
@@ -1268,6 +1276,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontSize = group.TitleFontSize,
             TitleFontBold = group.TitleFontBold,
             TitleRightToLeft = group.TitleRightToLeft,
+            TitleAlignment = group.TitleAlignment,
             ShowGrid = group.ShowGrid,
             ShowHeatmapCharts = group.ShowHeatmapCharts,
             ShowSpikeCharts = group.ShowSpikeCharts,
@@ -1432,6 +1441,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TitleFontSize = group.TitleFontSize,
         TitleFontBold = group.TitleFontBold,
         TitleRightToLeft = group.TitleRightToLeft,
+        TitleAlignment = group.TitleAlignment,
         ShowGrid = group.ShowGrid,
         ShowHeatmapCharts = group.ShowHeatmapCharts,
         ShowSpikeCharts = group.ShowSpikeCharts,

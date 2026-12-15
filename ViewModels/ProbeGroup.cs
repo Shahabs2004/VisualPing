@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using System.Collections.ObjectModel;
+using System.Windows;
 using VisualPing.Models;
 
 namespace VisualPing.ViewModels;
@@ -32,6 +33,7 @@ public sealed partial class ProbeGroup : ObservableObject
     [ObservableProperty] private double _titleFontSize = 11;
     [ObservableProperty] private bool _titleFontBold = true;
     [ObservableProperty] private bool _titleRightToLeft;
+    [ObservableProperty] private HorizontalAlignment _titleAlignment = HorizontalAlignment.Left;
     [ObservableProperty] private bool _showGrid = true;
     [ObservableProperty] private bool _showHeatmapCharts = true;
     [ObservableProperty] private bool _showSpikeCharts;
