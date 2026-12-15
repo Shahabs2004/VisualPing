@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:VisualPing.Controls"
-        xmlns:viewModels="clr-namespace:VisualPing.ViewModels"
+        xmlns:hc="https://handyorg.github.io/handycontrol"
         Title="Visual Ping Monitor"
         Width="960"
         Height="720"
@@ -17,6 +17,18 @@
         Loaded="Window_Loaded"
         SizeChanged="Window_SizeChanged"
         PreviewMouseLeftButtonDown="Window_PreviewMouseLeftButtonDown">
+    <Window.Resources>
+        <!-- Hidden until the binding below sets the selected chart types, so a new tile cannot flash the wrong chart. -->
+        <Style TargetType="controls:ProbeHeatmapControl">
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+        <Style TargetType="controls:LatencyLineChartControl">
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+        <Style TargetType="controls:LatencyBarChartControl">
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+    </Window.Resources>
     <Grid x:Name="windowLayout">
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="leftTabColumn" Width="0" />
@@ -47,7 +59,7 @@
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="⚙" FontFamily="Segoe UI Symbol" FontSize="16"
-                            ToolTip="Settings"
+                            ToolTip="Global settings"
                             Command="{Binding OpenSettingsCommand}"
                             Style="{StaticResource SecondaryButton}"
                             Padding="6,2" MinWidth="0" Margin="0,0,6,0" />
@@ -64,39 +76,6 @@
                             Click="ExpandAllMonitors_Click"
                             Style="{StaticResource SecondaryButton}"
                             VerticalAlignment="Center" Margin="0,0,6,0" Padding="6,2" MinWidth="0" />
-                    <CheckBox Content="Heatmap" IsChecked="{Binding ShowHeatmapCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <CheckBox Content="Spike" IsChecked="{Binding ShowSpikeCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <CheckBox Content="Bars" IsChecked="{Binding ShowBarCharts, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <ComboBox Width="44"
-                              ItemsSource="{x:Static viewModels:ProbeGroup.Colours}"
-                              SelectedItem="{Binding SelectedGroup.ColourHex, Mode=TwoWay}"
-                              ToolTip="Tab colour"
-                              AutomationProperties.Name="Tab colour"
-                              Margin="0,0,6,0"
-                              VerticalAlignment="Center" >
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <Rectangle Width="16" Height="16" RadiusX="3" RadiusY="3" Fill="{Binding Converter={StaticResource HexToBrush}}" />
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button Content="＋" FontFamily="Segoe UI Symbol" FontSize="14"
-                            ToolTip="Add tab"
-                            Command="{Binding AddGroupCommand}"
-                            Style="{StaticResource SecondaryButton}"
-                            Padding="6,2" MinWidth="0" Margin="0,0,4,0" />
-                    <Button Content="⧉" FontFamily="Segoe UI Symbol" FontSize="14"
-                            ToolTip="Duplicate tab"
-                            Command="{Binding DuplicateGroupCommand}"
-                            CommandParameter="{Binding SelectedGroup}"
-                            Style="{StaticResource SecondaryButton}"
-                            Padding="6,2" MinWidth="0" Margin="0,0,4,0" />
-                    <Button Content="✕" FontFamily="Segoe UI Symbol" FontSize="14"
-                            ToolTip="Close tab"
-                            Command="{Binding CloseGroupCommand}"
-                            CommandParameter="{Binding SelectedGroup}"
-                            Style="{StaticResource SecondaryButton}"
-                            Padding="6,2" MinWidth="0" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -106,32 +85,176 @@
                     BorderBrush="{StaticResource Border}"
                     BorderThickness="0,0,0,1"
                     Padding="12,4">
-                <DockPanel x:Name="tabDock">
-                    <TabControl x:Name="tabsControl"
-                                ItemsSource="{Binding Groups}"
-                                SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
-                                BorderThickness="0"
-                                Background="Transparent"
-                                Padding="0"
-                                AutomationProperties.Name="Chart tabs">
-                        <TabControl.ContentTemplate>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <!-- Group row -->
+                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding TabGroups}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="GroupChip"
+                                                Background="{StaticResource SurfaceHover}"
+                                                BorderBrush="Transparent"
+                                                BorderThickness="2"
+                                                CornerRadius="5"
+                                                Padding="6,2"
+                                                Margin="0,0,4,0"
+                                                AllowDrop="True"
+                                                DragOver="TabGroupChip_DragOver"
+                                                Drop="TabGroupChip_Drop"
+                                                MouseLeftButtonDown="TabGroupChip_MouseLeftButtonDown">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontSize="12"
+                                                           MaxWidth="140"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center"
+                                                           ToolTip="Double-click to rename">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter Property="Foreground" Value="White" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                                         MinWidth="70" MinHeight="20" Padding="4,0" FontSize="12"
+                                                         VerticalAlignment="Center"
+                                                         KeyDown="TabGroupName_KeyDown"
+                                                         LostKeyboardFocus="TabGroupName_LostKeyboardFocus"
+                                                         Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Content="✕" FontFamily="Segoe UI Symbol" FontSize="8"
+                                                        ToolTip="Remove group"
+                                                        Command="{Binding DataContext.CloseTabGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource SecondaryButton}"
+                                                        Padding="0" MinWidth="0" MinHeight="0" Width="16" Height="16"
+                                                        Margin="4,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                <Setter TargetName="GroupChip" Property="Background" Value="{StaticResource Accent}" />
+                                                <Setter TargetName="GroupChip" Property="BorderBrush" Value="#EF4444" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <Button Grid.Column="1"
+                                Content="＋" FontFamily="Segoe UI Symbol" FontSize="12"
+                                ToolTip="Add group"
+                                Command="{Binding AddTabGroupCommand}"
+                                Style="{StaticResource SecondaryButton}"
+                                Padding="8,2" MinWidth="0" MinHeight="0" Height="22"
+                                VerticalAlignment="Center"
+                                Margin="4,0,0,0" />
+                    </Grid>
+                    <!-- Tab row -->
+                    <Grid x:Name="tabDock" Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <hc:TabControl x:Name="tabsControl"
+                                   Grid.Column="0"
+                                   ItemsSource="{Binding SelectedTabGroup.Tabs}"
+                                   SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                                   AllowDrop="True"
+                                   BorderThickness="0"
+                                   Background="Transparent"
+                                   Padding="0"
+                                   IsScrollable="True"
+                                   ShowOverflowButton="True"
+                                   ShowScrollButton="True"
+                                   OverflowMenuDisplayMemberPath="Name"
+                                   TabItemWidth="200"
+                                   TabItemHeight="34"
+                                   PreviewMouseLeftButtonDown="TabsControl_PreviewMouseLeftButtonDown"
+                                   PreviewMouseMove="TabsControl_PreviewMouseMove"
+                                   DragOver="TabsControl_DragOver"
+                                   Drop="TabsControl_Drop"
+                                   AutomationProperties.Name="Chart tabs">
+                        <hc:TabControl.ItemContainerStyle>
+                            <Style TargetType="hc:TabItem">
+                                <Setter Property="AllowDrop" Value="True" />
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                <Setter Property="Background" Value="{Binding ColourHex, Converter={StaticResource HexToBrush}}" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="hc:TabItem">
+                                            <Border x:Name="TabBorder"
+                                                    Background="{TemplateBinding Background}"
+                                                    BorderBrush="Transparent"
+                                                    BorderThickness="2"
+                                                    CornerRadius="6,6,0,0"
+                                                    Margin="0,0,2,0"
+                                                    Padding="8,4">
+                                                <ContentPresenter ContentSource="Header"
+                                                                  HorizontalAlignment="Stretch"
+                                                                  VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="False">
+                                                    <Setter TargetName="TabBorder" Property="Opacity" Value="0.62" />
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="TabBorder" Property="Opacity" Value="0.85" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="TabBorder" Property="Opacity" Value="1" />
+                                                    <Setter TargetName="TabBorder" Property="BorderBrush" Value="#EF4444" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </hc:TabControl.ItemContainerStyle>
+                        <hc:TabControl.ContentTemplate>
                             <DataTemplate />
-                        </TabControl.ContentTemplate>
-                        <TabControl.ItemTemplate>
+                        </hc:TabControl.ContentTemplate>
+                        <hc:TabControl.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal"
-                                            Margin="4,0"
-                                            MouseLeftButtonDown="TabHeader_MouseLeftButtonDown">
-                                    <Rectangle Width="10" Height="10"
-                                               RadiusX="2" RadiusY="2"
-                                               Fill="{Binding ColourHex, Converter={StaticResource HexToBrush}}"
+                                <Grid Margin="4,0"
+                                      Background="Transparent"
+                                      MouseLeftButtonDown="TabHeader_MouseLeftButtonDown">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding Name}"
+                                               ToolTip="{Binding Name}"
                                                VerticalAlignment="Center"
-                                               Margin="0,0,6,0" />
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center">
+                                               TextTrimming="CharacterEllipsis">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="FontSize" Value="13" />
-                                                <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+                                                <Setter Property="Foreground" Value="White" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsEditing}" Value="True">
                                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -140,7 +263,8 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                              MinWidth="70"
                                              MinHeight="22"
                                              Padding="4,1"
@@ -148,15 +272,42 @@
                                              KeyDown="TabName_KeyDown"
                                              LostKeyboardFocus="TabName_LostKeyboardFocus"
                                              Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
-                                    <TextBlock Text="{Binding ChartCountText}"
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding ChartCountText}"
                                                Style="{StaticResource MutedText}"
-                                               Margin="6,0,0,0"
+                                               Foreground="White"
+                                               Margin="4,0,0,0"
                                                VerticalAlignment="Center" />
-                                </StackPanel>
+                                    <Button Grid.Column="2"
+                                            Content="⚙" FontFamily="Segoe UI Symbol" FontSize="11"
+                                            ToolTip="Tab settings"
+                                            Command="{Binding DataContext.OpenTabSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Padding="4,0" MinWidth="0" MinHeight="0" Height="20"
+                                            Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    <Button Grid.Column="3"
+                                            Content="✕" FontFamily="Segoe UI Symbol" FontSize="10"
+                                            ToolTip="Close tab"
+                                            Command="{Binding DataContext.CloseGroupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Padding="4,0" MinWidth="0" MinHeight="0" Height="20"
+                                            Margin="2,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
                             </DataTemplate>
-                        </TabControl.ItemTemplate>
-                    </TabControl>
-                </DockPanel>
+                        </hc:TabControl.ItemTemplate>
+                    </hc:TabControl>
+                    <Button Grid.Column="1"
+                            Content="＋" FontFamily="Segoe UI Symbol" FontSize="14"
+                            ToolTip="Add tab"
+                            Command="{Binding AddGroupCommand}"
+                            Style="{StaticResource SecondaryButton}"
+                            Padding="8,2" MinWidth="0" MinHeight="0" Height="30"
+                            VerticalAlignment="Center"
+                            Margin="4,0,0,0" />
+                    </Grid>
+                </Grid>
             </Border>
             <Border Height="3" Background="{Binding SelectedGroup.ColourHex, Converter={StaticResource HexToBrush}}" />
         </StackPanel>
@@ -227,20 +378,20 @@
                                                                          ShowHttpsPhases="{Binding ShowHttpsPhases}"
                                                                          Visibility="{Binding DataContext.ShowHeatmapCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
                                                                          AutomationProperties.Name="Probe heatmap"
-                                                                         MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown">
+                                                                         MouseRightButtonDown="ChartHeatmap_MouseRightButtonDown">
                                             </controls:ProbeHeatmapControl>
                                             <controls:LatencyLineChartControl Grid.Column="1"
                                                                              Margin="0"
                                                                              History="{Binding History}"
                                                                              RefreshTrigger="{Binding HistoryVersion}"
                                                                              Visibility="{Binding DataContext.ShowSpikeCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
-                                                                             MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
+                                                                             MouseRightButtonDown="ChartHeatmap_MouseRightButtonDown" />
                                             <controls:LatencyBarChartControl Grid.Column="2"
                                                                             Margin="0"
                                                                             History="{Binding History}"
                                                                             RefreshTrigger="{Binding HistoryVersion}"
                                                                             Visibility="{Binding DataContext.ShowBarCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
-                                                                            MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
+                                                                            MouseRightButtonDown="ChartHeatmap_MouseRightButtonDown" />
                                             <Border Grid.Column="3"
                                                     Background="{Binding LastPingBrush}" />
                                             <TextBlock Text="{Binding DisplayName}"
@@ -373,10 +524,35 @@
                                         </Grid>
                                         <TextBlock Text="DNS addresses (last sample)" FontSize="10" Foreground="#94A3B8" Margin="0,6,0,2" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" />
                                         <TextBlock Text="{Binding LastAddressCountText}" FontSize="11" Foreground="White" Margin="0,0,0,2" Visibility="{Binding IsDnsProbe, Converter={StaticResource BoolToVisibility}}" />
+                                        <StackPanel x:Name="stateHistoryPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                                            <TextBlock Text="Up/down history" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                            <ItemsControl ItemsSource="{Binding StateHistory}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                                            <TextBlock Text="{Binding StateText}" FontSize="11" Width="40">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="#F87171" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsUp}" Value="True">
+                                                                                <Setter Property="Foreground" Value="#4ADE80" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding TimeText}" FontSize="11" Foreground="White" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
                                         <WrapPanel Margin="0,6,0,0">
                                             <Button Content="▶" FontFamily="Segoe UI Symbol" ToolTip="Start" Command="{Binding DataContext.StartChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                             <Button Content="⏹" FontFamily="Segoe UI Symbol" ToolTip="Stop" Command="{Binding DataContext.StopChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                             <Button Content="🗑" FontFamily="Segoe UI Symbol" ToolTip="Clear" Command="{Binding DataContext.ClearChartCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
+                                            <Button Content="↕" FontFamily="Segoe UI Symbol" ToolTip="Up/down history" Click="StateHistory_Click" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                             <Button Content="⚙" FontFamily="Segoe UI Symbol" ToolTip="Settings" Command="{Binding DataContext.OpenChartSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                             <Button Content="✕" FontFamily="Segoe UI Symbol" ToolTip="Remove probe" Command="{Binding DataContext.RemoveProbeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Visibility="{Binding IsRemovable, Converter={StaticResource BoolToVisibility}}" Margin="0,0,2,2" Padding="4,1" MinWidth="0" />
                                         </WrapPanel>

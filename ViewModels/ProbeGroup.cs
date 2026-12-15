@@ -27,6 +27,7 @@ public sealed partial class ProbeGroup : ObservableObject
     [ObservableProperty] private string _name = "Tab 1";
     [ObservableProperty] private string _colourHex = Colours[0];
     [ObservableProperty] private bool _isEditing;
+    [ObservableProperty] private TabGroup? _tabGroup;
 
     [ObservableProperty] private int _pixelSize = 4;
     [ObservableProperty] private string _titleFontFamily = "Segoe UI";
@@ -48,5 +49,5 @@ public sealed partial class ProbeGroup : ObservableObject
         Charts.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ChartCountText));
     }
 
-    public string ChartCountText => Charts.Count == 1 ? "1 chart" : $"{Charts.Count} charts";
+    public string ChartCountText => Charts.Count.ToString();
 }

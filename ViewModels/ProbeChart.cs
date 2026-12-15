@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Collections.ObjectModel;
 using System.Windows.Media;
 using VisualPing.Models;
 using VisualPing.Services;
@@ -75,6 +76,9 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
 
     [ObservableProperty] private bool _isRunning;
 
+    /// <summary>State changes (up/down) of this node, newest first.</summary>
+    public ObservableCollection<NodeStateChange> StateHistory { get; } = new();
+
     private bool _disposed;
 
     public ProbeChart(IProbeMonitorService monitor, string target, ProbeKind probeKind = ProbeKind.Ping)
@@ -86,6 +90,17 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
         RefreshTarget();
         RefreshStatistics();
     }
+
+    public void RecordState(ProbeSample sample)
+    {
+        var isUp = sample.IsSuccess;
+        if (StateHistory.Count > 0 && StateHistory[0].IsUp == isUp)
+            return;
+
+        StateHistory.Insert(0, new NodeStateChange(sample.Timestamp, isUp));
+    }
+
+    public void ClearStateHistory() => StateHistory.Clear();
 
     public void RefreshStatistics()
     {

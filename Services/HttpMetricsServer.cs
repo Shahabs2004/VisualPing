@@ -141,6 +141,7 @@ canvas{background:#0f172a;border-radius:4px;display:block}
 .hidden{display:none}
 </style></head><body>
 <h1>VisualPing live dashboard</h1>
+<div id='groups' class='bar'></div>
 <div id='tabs' class='bar'></div>
 <div class='bar'>
 <span class='meta'>Show:</span>
@@ -154,6 +155,9 @@ canvas{background:#0f172a;border-radius:4px;display:block}
 var mode=localStorage.getItem('vp-mode')||'both';
 if(mode==='line'){mode='spike';}
 var selectedTab=localStorage.getItem('vp-tab')||'All';
+var selectedGroup=localStorage.getItem('vp-group')||'All';
+var allGroups=[];
+var visibleTabs=[];
 var cards=new Map();
 var signature='';
 
@@ -166,7 +170,7 @@ function applyMode(){
     card.heat.className=(mode==='spike'||mode==='bars')?'hidden':'';
     card.spike.className=(mode==='heat'||mode==='bars')?'hidden':'';
     card.bars.className=(mode==='heat'||mode==='spike')?'hidden':'';
-    var tabVisible=(selectedTab==='All'||card.group===selectedTab);
+    var tabVisible=(selectedGroup==='All'||card.tabGroup===selectedGroup)&&(selectedTab==='All'||card.tabKey===selectedTab);
     card.root.style.display=tabVisible?'':'none';
   });
 }
@@ -180,29 +184,64 @@ function setMode(next){
 function setTab(next){
   selectedTab=next;
   localStorage.setItem('vp-tab',next);
-  var el=document.getElementById('tabs');
-  Array.from(el.querySelectorAll('button')).forEach(function(b){b.className=(b.textContent===next?'active':'');});
+  renderTabs();
   applyMode();
 }
 
-function renderTabs(groups){
-  var el=document.getElementById('tabs');
+function tabsForGroup(){
+  return allTabs.filter(function(t){return selectedGroup==='All'||t.group===selectedGroup;});
+}
+
+function setGroup(next){
+  selectedGroup=next;
+  localStorage.setItem('vp-group',next);
+  if(selectedTab!=='All'&&!tabsForGroup().some(function(t){return t.key===selectedTab;})){
+    selectedTab='All';
+    localStorage.setItem('vp-tab','All');
+  }
+  renderGroups();
+  renderTabs();
+  applyMode();
+}
+
+function renderGroups(){
+  var el=document.getElementById('groups');
   el.textContent='';
   var all=document.createElement('button');
-  all.textContent='All';
-  all.className=(selectedTab==='All'?'active':'');
-  all.onclick=function(){setTab('All');};
+  all.textContent='All groups';
+  all.className=(selectedGroup==='All'?'active':'');
+  all.onclick=function(){setGroup('All');};
   el.appendChild(all);
-  groups.forEach(function(g){
+  allGroups.forEach(function(g){
     var b=document.createElement('button');
     b.textContent=g;
-    b.className=(selectedTab===g?'active':'');
-    b.onclick=function(){setTab(g);};
+    b.className=(selectedGroup===g?'active':'');
+    b.onclick=function(){setGroup(g);};
     el.appendChild(b);
   });
 }
 
-function keyOf(c){return (c.group||'')+'|'+c.target+'|'+c.name+'|'+c.probe;}
+function renderTabs(){
+  var el=document.getElementById('tabs');
+  el.textContent='';
+  var tabs=tabsForGroup();
+  var all=document.createElement('button');
+  all.textContent='All tabs';
+  all.className=(selectedTab==='All'?'active':'');
+  all.onclick=function(){setTab('All');};
+  el.appendChild(all);
+  tabs.forEach(function(t){
+    var b=document.createElement('button');
+    b.textContent=t.label;
+    b.className=(selectedTab===t.key?'active':'');
+    b.onclick=function(){setTab(t.key);};
+    el.appendChild(b);
+  });
+}
+
+function tabKey(c){return (c.group||'')+'|'+(c.name||'');}
+
+function keyOf(c){return (c.tabGroup||'')+'|'+(c.group||'')+'|'+c.target+'|'+c.name+'|'+c.probe;}
 
 function makeCard(c){
   const root=document.createElement('div');root.className='card';
@@ -212,7 +251,7 @@ function makeCard(c){
   const spike=document.createElement('canvas');spike.width=420;spike.height=120;root.appendChild(spike);
   const bars=document.createElement('canvas');bars.width=420;bars.height=120;root.appendChild(bars);
   const legend=document.createElement('div');legend.className='legend';root.appendChild(legend);
-  const card={key:keyOf(c),group:c.group||'',root:root,title:title,meta:meta,heat:heat,spike:spike,bars:bars,legend:legend};
+  const card={key:keyOf(c),tabGroup:c.tabGroup||'',tabKey:tabKey(c),root:root,title:title,meta:meta,heat:heat,spike:spike,bars:bars,legend:legend};
   cards.set(card.key,card);
   return card;
 }
@@ -301,9 +340,17 @@ async function refresh(){
       root.textContent='No charts yet. Start monitoring in the app.';
       return;
     }
-    const groups=[...new Set(data.map(function(c){return c.group;}).filter(Boolean))];
-    if(groups.indexOf(selectedTab)===-1 && selectedTab!=='All'){selectedTab='All';localStorage.setItem('vp-tab','All');}
-    renderTabs(groups);
+    allGroups=[...new Set(data.map(function(c){return c.tabGroup;}).filter(Boolean))];
+    if(allGroups.indexOf(selectedGroup)===-1&&selectedGroup!=='All'){selectedGroup='All';localStorage.setItem('vp-group','All');}
+    allTabs=[];
+    var seen={};
+    data.forEach(function(c){
+      var k=tabKey(c);
+      if(!seen[k]){seen[k]=true;allTabs.push({key:k,label:c.name||c.target,group:c.group||''});}
+    });
+    if(selectedTab!=='All'&&!tabsForGroup().some(function(t){return t.key===selectedTab;})){selectedTab='All';localStorage.setItem('vp-tab','All');}
+    renderGroups();
+    renderTabs();
     const keys=data.map(keyOf).join(';');
     if(keys!==signature){
       signature=keys;cards.clear();root.textContent='';
@@ -312,7 +359,7 @@ async function refresh(){
       let card=cards.get(keyOf(c));
       if(!card){card=makeCard(c);root.appendChild(card.root);}
       card.title.textContent=c.name||c.target;
-      card.meta.textContent=(c.group?c.group+' - ':'')+c.target+' - '+c.probe+' - '+c.samples.length+' samples';
+      card.meta.textContent=(c.tabGroup?c.tabGroup+' / ':'')+(c.group?c.group+' - ':'')+c.target+' - '+c.probe+' - '+c.samples.length+' samples';
       fillLegend(card.legend,c);
       drawHeat(card.heat,c);
       drawLine(card.spike,c);

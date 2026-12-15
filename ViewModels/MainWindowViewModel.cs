@@ -45,13 +45,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _disposed;
     private bool _syncingProbe;
     private readonly DispatcherTimer _tabLoopTimer = new();
+    private readonly DispatcherTimer _sortTimer = new() { Interval = TimeSpan.FromMinutes(1) };
 
     private readonly ObservableCollection<ProbeChart> _noCharts = new();
     private ProbeChart? _primaryChart;
     private bool _switchingGroup;
     private ProbeGroup _selectedGroup = null!;
+    private TabGroup _selectedTabGroup = null!;
 
-    public ObservableCollection<ProbeGroup> Groups { get; } = new();
+    public ObservableCollection<TabGroup> TabGroups { get; } = new();
+
+    /// <summary>All tabs in all groups, in display order.</summary>
+    public IEnumerable<ProbeGroup> AllTabs => TabGroups.SelectMany(tabGroup => tabGroup.Tabs);
+
+    public TabGroup SelectedTabGroup
+    {
+        get => _selectedTabGroup;
+        set
+        {
+            if (value is null || !TabGroups.Contains(value))
+                return;
+            SetSelectedTabGroupCore(value);
+        }
+    }
+
+    private void SetSelectedTabGroupCore(TabGroup tabGroup)
+    {
+        if (!ReferenceEquals(_selectedTabGroup, tabGroup))
+        {
+            _selectedTabGroup = tabGroup;
+            foreach (var candidate in TabGroups)
+                candidate.IsSelected = ReferenceEquals(candidate, tabGroup);
+            OnPropertyChanged(nameof(SelectedTabGroup));
+        }
+
+        if (tabGroup.Tabs.Count > 0 && !tabGroup.Tabs.Contains(SelectedGroup))
+            SelectedGroup = tabGroup.Tabs[0];
+    }
 
     // Exposed for the SQL import window.
     public IProbeTransport Transport => _transport;
@@ -112,6 +142,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _sqlImportTrustServerCertificate = true;
     [ObservableProperty] private string _sqlImportQuery = string.Empty;
     [ObservableProperty] private int _latencyThresholdMilliseconds;
+
+    /// <summary>Latency alert in seconds, for the settings window. Stored in milliseconds.</summary>
+    public double LatencyThresholdSeconds
+    {
+        get => LatencyThresholdMilliseconds / 1000.0;
+        set => LatencyThresholdMilliseconds = (int)Math.Round(Math.Clamp(value, 0, 10) * 1000);
+    }
+
+    partial void OnLatencyThresholdMillisecondsChanged(int value) => OnPropertyChanged(nameof(LatencyThresholdSeconds));
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private TabPlacement _tabPlacement = TabPlacement.Top;
     [ObservableProperty] private bool _showTabsInFullScreen = true;
@@ -122,36 +161,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _historyCapacityText = "50000";
     [ObservableProperty] private bool _isRunning;
     [ObservableProperty] private string _probeButtonText = "Start";
-    [ObservableProperty] private string _currentValue = "-- ms";
-    [ObservableProperty] private string _averageValue = "-- ms";
-    [ObservableProperty] private string _packetLoss = "0%";
-    [ObservableProperty] private string _duration = "00:00";
-    [ObservableProperty] private string _sampleCount = "--";
-    [ObservableProperty] private long _historyVersion;
     [ObservableProperty] private string _statusMessage = "Ready";
     [ObservableProperty] private bool _hasStatusError;
-    [ObservableProperty] private string _connectTime = "-- ms";
-    [ObservableProperty] private string _dnsTime = "-- ms";
-    [ObservableProperty] private string _tlsTime = "-- ms";
-    [ObservableProperty] private string _firstByteTime = "-- ms";
-    [ObservableProperty] private string _addressCountText = "--";
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPingProbe))]
-    [NotifyPropertyChangedFor(nameof(IsTcpProbe))]
-    [NotifyPropertyChangedFor(nameof(IsHttpsProbe))]
-    [NotifyPropertyChangedFor(nameof(IsDnsProbe))]
-    [NotifyPropertyChangedFor(nameof(IsJitterProbe))]
-    [NotifyPropertyChangedFor(nameof(CurrentLabel))]
-    [NotifyPropertyChangedFor(nameof(AverageLabel))]
-    [NotifyPropertyChangedFor(nameof(CountLabel))]
-    [NotifyPropertyChangedFor(nameof(LossLabel))]
-    private ProbeKind _selectedProbe = ProbeKind.Ping;
+    [ObservableProperty] private ProbeKind _selectedProbe = ProbeKind.Ping;
 
     [ObservableProperty] private HttpsColorMetric _selectedHttpsMetric = HttpsColorMetric.Total;
     [ObservableProperty] private ColourScale _selectedColourScale = ColourScale.Default;
     [ObservableProperty] private ChartLayoutMode _chartLayoutMode = ChartLayoutMode.Auto;
     [ObservableProperty] private ChartSortMode _chartSortMode = ChartSortMode.None;
+    [ObservableProperty] private int _sortTimeoutSeconds = 30;
+    [ObservableProperty] private ProbeGroup? _moveTargetGroup;
+    public ObservableCollection<ProbeGroup> MoveTargetGroups { get; } = new();
 
     public MainWindowViewModel(
         IProbeMonitorService probeMonitor,
@@ -170,10 +191,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-        var initialGroup = new ProbeGroup { Name = "Tab 1", ColourHex = ProbeGroup.Colours[0] };
+        var initialTabGroup = new TabGroup { Name = "Group 1", IsSelected = true };
+        var initialGroup = new ProbeGroup { Name = "Tab 1", ColourHex = ProbeGroup.Colours[0], TabGroup = initialTabGroup };
+        _selectedTabGroup = initialTabGroup;
         _selectedGroup = initialGroup;
         initialGroup.Charts.CollectionChanged += OnSelectedGroupChartsChanged;
-        Groups.Add(initialGroup);
+        initialTabGroup.Tabs.Add(initialGroup);
+        TabGroups.Add(initialTabGroup);
 
         var primaryChart = new ProbeChart(_probeMonitor, "127.0.0.1", SelectedProbe);
         primaryChart.Address = "127.0.0.1";
@@ -194,12 +218,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             primaryChart.IsRunning = primaryChart.Monitor.IsRunning;
         });
         _tabLoopTimer.Tick += (_, _) => AdvanceTab();
+        _sortTimer.Tick += (_, _) => SortCharts();
         UpdateTabLoopTimer();
         UpdateLegend();
-        UpdateStatistics();
     }
-
-    public IProbeHistory History => _probeMonitor.History;
 
     partial void OnTabLoopEnabledChanged(bool value) => UpdateTabLoopTimer();
 
@@ -216,43 +238,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void AdvanceTab()
     {
-        if (Groups.Count < 2)
+        var tabs = SelectedTabGroup?.Tabs;
+        if (tabs is null || tabs.Count < 2)
             return;
 
-        var index = Groups.IndexOf(SelectedGroup);
-        SelectedGroup = Groups[(index + 1) % Groups.Count];
+        var index = tabs.IndexOf(SelectedGroup);
+        SelectedGroup = tabs[(index + 1) % tabs.Count];
     }
 
     private ProbeChart? PrimaryChart => _primaryChart;
 
     public ObservableCollection<LegendItem> LegendItems { get; } = new();
-
-    public bool IsPingProbe => SelectedProbe == ProbeKind.Ping;
-    public bool IsTcpProbe => SelectedProbe == ProbeKind.Tcp;
-    public bool IsHttpsProbe => SelectedProbe == ProbeKind.Https;
-    public bool IsDnsProbe => SelectedProbe == ProbeKind.Dns;
-    public bool IsJitterProbe => SelectedProbe == ProbeKind.Jitter;
-
-    public string CurrentLabel => SelectedProbe switch
-    {
-        ProbeKind.Ping => "Current Ping",
-        ProbeKind.Tcp => "Connect Time",
-        ProbeKind.Https => "Total Time",
-        ProbeKind.Dns => "Query Time",
-        ProbeKind.Jitter => "Gap",
-        _ => "Current"
-    };
-
-    public string AverageLabel => SelectedProbe switch
-    {
-        ProbeKind.Ping => "Average Ping",
-        ProbeKind.Jitter => "Average Gap",
-        _ => "Average Time"
-    };
-
-    public string CountLabel => SelectedProbe == ProbeKind.Ping ? "Ping Count" : "Samples";
-
-    public string LossLabel => SelectedProbe is ProbeKind.Ping or ProbeKind.Jitter ? "Packet Loss" : "Failures";
 
     public Task InitializeAsync() => AutoStart ? ToggleProbeAsync() : Task.CompletedTask;
 
@@ -280,8 +276,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         UpdateLegend();
-        UpdateExtraStatistics();
-        UpdateStatistics();
 
         if (_probeMonitor.IsRunning)
         {
@@ -292,20 +286,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             foreach (var chart in Charts)
             {
                 chart.Monitor.History.Clear();
+                chart.ClearStateHistory();
                 chart.StatusMessage = "Ready";
                 chart.HasError = false;
                 chart.HistoryVersion++;
             }
-            CurrentValue = "-- ms";
-            ConnectTime = "-- ms";
-            DnsTime = "-- ms";
-            TlsTime = "-- ms";
-            FirstByteTime = "-- ms";
-            AddressCountText = "--";
             StatusMessage = "Ready";
             HasStatusError = false;
-            HistoryVersion++;
-            UpdateStatistics();
         }
     }
 
@@ -350,6 +337,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnChartSortModeChanged(ChartSortMode value)
     {
+        if (value == ChartSortMode.LastPing)
+            _sortTimer.Start();
+        else
+            _sortTimer.Stop();
+
         SortCharts();
     }
 
@@ -416,13 +408,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         sb.AppendLine("# HELP visualping_samples Total samples in memory.");
         sb.AppendLine("# TYPE visualping_samples gauge");
         var chartIndex = 0;
-        foreach (var group in Groups)
+        foreach (var group in AllTabs)
         {
             for (var i = 0; i < group.Charts.Count; i++)
             {
             var chart = group.Charts[i];
             var stats = chart.History.GetStatistics();
-            var labels = $"chart=\"{++chartIndex}\",group=\"{Escape(group.Name)}\",target=\"{Escape(chart.Target)}\",probe=\"{chart.SelectedProbe}\"";
+            var labels = $"chart=\"{++chartIndex}\",group=\"{Escape(group.Name)}\",tabgroup=\"{Escape(group.TabGroup?.Name ?? string.Empty)}\",target=\"{Escape(chart.Target)}\",probe=\"{chart.SelectedProbe}\"";
             sb.AppendLine($"visualping_samples{{{labels}}} {stats.Count}");
             sb.AppendLine($"visualping_success{{{labels}}} {stats.SuccessfulCount}");
             sb.AppendLine($"visualping_failures{{{labels}}} {stats.FailedCount}");
@@ -446,13 +438,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string BuildChartsJsonCore()
     {
         var series = new List<ChartSeries>();
-        foreach (var group in Groups)
+        foreach (var group in AllTabs)
         {
             foreach (var chart in group.Charts)
             {
                 series.Add(new ChartSeries(
                     chart.DisplayName,
                     group.Name,
+                    group.TabGroup?.Name ?? string.Empty,
                     chart.Target,
                     chart.SelectedProbe,
                     chart.History.GetLatest(ChartsJsonBuilder.MaximumSamples),
@@ -543,19 +536,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
 
         chart.Monitor.History.Clear();
+        chart.ClearStateHistory();
         chart.HistoryVersion++;
         chart.StatusMessage = "Ready";
         chart.HasError = false;
-        if (ReferenceEquals(chart.Monitor, _probeMonitor))
-        {
-            CurrentValue = "-- ms";
-            ConnectTime = "-- ms";
-            DnsTime = "-- ms";
-            TlsTime = "-- ms";
-            FirstByteTime = "-- ms";
-            AddressCountText = "--";
-            UpdateStatistics();
-        }
     }
 
     [RelayCommand]
@@ -622,19 +606,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var chart in Charts)
         {
             chart.Monitor.History.Clear();
+            chart.ClearStateHistory();
             chart.HistoryVersion++;
             chart.StatusMessage = "Ready";
             chart.HasError = false;
         }
-        CurrentValue = "-- ms";
-        ConnectTime = "-- ms";
-        DnsTime = "-- ms";
-        TlsTime = "-- ms";
-        FirstByteTime = "-- ms";
-        AddressCountText = "--";
         StatusMessage = "History cleared. Probe data is kept in memory only.";
         HasStatusError = false;
-        UpdateStatistics();
     }
 
     [RelayCommand]
@@ -738,6 +716,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowBarCharts = ShowBarCharts,
             TabLoopEnabled = TabLoopEnabled,
             TabLoopSeconds = TabLoopSeconds,
+            SortTimeoutSeconds = SortTimeoutSeconds,
             EnableHttpEndpoint = EnableHttpEndpoint,
             HttpEndpointPort = HttpEndpointPort,
             AlwaysOnTop = AlwaysOnTop,
@@ -768,8 +747,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             DnsServer = primary?.DnsServer ?? string.Empty,
             JitterHost = primary?.JitterHost ?? "127.0.0.1",
             JitterPort = primary?.JitterPort ?? 5060,
-            Charts = Groups.SelectMany(group => group.Charts).Select(ToChartSettings).ToList(),
-            Groups = Groups.Select(ToGroupSettings).ToList()
+            Charts = AllTabs.SelectMany(group => group.Charts).Select(ToChartSettings).ToList(),
+            Groups = AllTabs.Select(ToGroupSettings).ToList(),
+            TabGroups = TabGroups.Select(tabGroup => tabGroup.Name).ToList()
         };
 
         try
@@ -809,6 +789,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowBarCharts = settings.ShowBarCharts;
             TabLoopEnabled = settings.TabLoopEnabled;
             TabLoopSeconds = settings.TabLoopSeconds is >= 3 and <= 600 ? settings.TabLoopSeconds : 10;
+            SortTimeoutSeconds = settings.SortTimeoutSeconds is >= 1 and <= 3600 ? settings.SortTimeoutSeconds : 30;
             EnableHttpEndpoint = settings.EnableHttpEndpoint;
             HttpEndpointPort = settings.HttpEndpointPort is >= 1 and <= 65535 ? settings.HttpEndpointPort : 9090;
             AlwaysOnTop = settings.AlwaysOnTop;
@@ -831,81 +812,86 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
 
-            var groupSettings = settings.Groups is { Count: > 0 }
-                ? settings.Groups
-                : new List<ChartGroupSettings> { LegacyGroup(settings) };
+            var resolvedGroups = ResolveTabGroups(settings);
 
             // Keep the main chart alive: its monitor is the one the app injected.
             var primary = PrimaryChart;
-            foreach (var oldGroup in Groups.ToList())
+            foreach (var oldTab in AllTabs.ToList())
             {
-                foreach (var oldChart in oldGroup.Charts.ToList())
+                foreach (var oldChart in oldTab.Charts.ToList())
                 {
                     if (!ReferenceEquals(oldChart, primary))
                         oldChart.Dispose();
                 }
 
-                oldGroup.Charts.CollectionChanged -= OnSelectedGroupChartsChanged;
-                oldGroup.Charts.Clear();
+                oldTab.Charts.CollectionChanged -= OnSelectedGroupChartsChanged;
+                oldTab.Charts.Clear();
             }
 
-            Groups.Clear();
+            TabGroups.Clear();
 
-            for (var groupIndex = 0; groupIndex < groupSettings.Count; groupIndex++)
+            var tabIndex = 0;
+            foreach (var (tabGroup, tabs) in resolvedGroups)
             {
-                var groupSetting = groupSettings[groupIndex];
-                var group = new ProbeGroup
+                TabGroups.Add(tabGroup);
+
+                foreach (var groupSetting in tabs)
                 {
-                    Name = string.IsNullOrWhiteSpace(groupSetting.Name) ? $"Tab {groupIndex + 1}" : groupSetting.Name.Trim(),
-                    ColourHex = ProbeGroup.Colours.Contains(groupSetting.ColourHex)
-                        ? groupSetting.ColourHex
-                        : ProbeGroup.Colours[groupIndex % ProbeGroup.Colours.Count],
-                    PixelSize = groupSetting.PixelSize is >= 3 and <= 12 ? groupSetting.PixelSize : 4,
-                    TitleFontFamily = string.IsNullOrWhiteSpace(groupSetting.TitleFontFamily) ? "Segoe UI" : groupSetting.TitleFontFamily,
-                    TitleFontSize = groupSetting.TitleFontSize is >= 6 and <= 40 ? groupSetting.TitleFontSize : 11,
-                    TitleFontBold = groupSetting.TitleFontBold,
-                    TitleRightToLeft = groupSetting.TitleRightToLeft,
-                    TitleAlignment = groupSetting.TitleAlignment,
-                    ShowGrid = groupSetting.ShowGrid,
-                    ShowHeatmapCharts = groupSetting.ShowHeatmapCharts,
-                    ShowSpikeCharts = groupSetting.ShowSpikeCharts,
-                    ShowBarCharts = groupSetting.ShowBarCharts,
-                    SelectedColourScale = Enum.IsDefined(groupSetting.ColourScale) ? groupSetting.ColourScale : ColourScale.Default,
-                    SelectedHttpsMetric = Enum.IsDefined(groupSetting.HttpsColourMetric) ? groupSetting.HttpsColourMetric : HttpsColorMetric.Total,
-                    ChartLayoutMode = Enum.IsDefined(groupSetting.ChartLayoutMode) ? groupSetting.ChartLayoutMode : ChartLayoutMode.Auto,
-                    SelectedProbe = Enum.IsDefined(groupSetting.ProbeKind) ? groupSetting.ProbeKind : ProbeKind.Ping
-                };
-
-                var chartSettings = groupSetting.Charts is { Count: > 0 }
-                    ? groupSetting.Charts
-                    : new List<ChartSettings> { LegacyChartSettings(settings) };
-
-                for (var chartIndex = 0; chartIndex < chartSettings.Count; chartIndex++)
-                {
-                    var chartSetting = chartSettings[chartIndex];
-                    var capacity = NormalizeCapacity(chartSetting.HistoryCapacity, settings.HistoryCapacity);
-
-                    ProbeChart chart;
-                    if (groupIndex == 0 && chartIndex == 0 && primary is not null)
+                    var group = new ProbeGroup
                     {
-                        chart = primary;
-                    }
-                    else
+                        Name = string.IsNullOrWhiteSpace(groupSetting.Name) ? $"Tab {tabIndex + 1}" : groupSetting.Name.Trim(),
+                        TabGroup = tabGroup,
+                        ColourHex = ProbeGroup.Colours.Contains(groupSetting.ColourHex)
+                            ? groupSetting.ColourHex
+                            : ProbeGroup.Colours[tabIndex % ProbeGroup.Colours.Count],
+                        PixelSize = groupSetting.PixelSize is >= 3 and <= 12 ? groupSetting.PixelSize : 4,
+                        TitleFontFamily = string.IsNullOrWhiteSpace(groupSetting.TitleFontFamily) ? "Segoe UI" : groupSetting.TitleFontFamily,
+                        TitleFontSize = groupSetting.TitleFontSize is >= 6 and <= 40 ? groupSetting.TitleFontSize : 11,
+                        TitleFontBold = groupSetting.TitleFontBold,
+                        TitleRightToLeft = groupSetting.TitleRightToLeft,
+                        TitleAlignment = groupSetting.TitleAlignment,
+                        ShowGrid = groupSetting.ShowGrid,
+                        ShowHeatmapCharts = groupSetting.ShowHeatmapCharts,
+                        ShowSpikeCharts = groupSetting.ShowSpikeCharts,
+                        ShowBarCharts = groupSetting.ShowBarCharts,
+                        SelectedColourScale = Enum.IsDefined(groupSetting.ColourScale) ? groupSetting.ColourScale : ColourScale.Default,
+                        SelectedHttpsMetric = Enum.IsDefined(groupSetting.HttpsColourMetric) ? groupSetting.HttpsColourMetric : HttpsColorMetric.Total,
+                        ChartLayoutMode = Enum.IsDefined(groupSetting.ChartLayoutMode) ? groupSetting.ChartLayoutMode : ChartLayoutMode.Auto,
+                        SelectedProbe = Enum.IsDefined(groupSetting.ProbeKind) ? groupSetting.ProbeKind : ProbeKind.Ping
+                    };
+
+                    var chartSettings = groupSetting.Charts is { Count: > 0 }
+                        ? groupSetting.Charts
+                        : new List<ChartSettings> { LegacyChartSettings(settings) };
+
+                    for (var chartIndex = 0; chartIndex < chartSettings.Count; chartIndex++)
                     {
-                        var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
-                        chart = new ProbeChart(monitor, string.Empty);
-                        monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
-                        WireChart(chart);
+                        var chartSetting = chartSettings[chartIndex];
+                        var capacity = NormalizeCapacity(chartSetting.HistoryCapacity, settings.HistoryCapacity);
+
+                        ProbeChart chart;
+                        if (tabIndex == 0 && chartIndex == 0 && primary is not null)
+                        {
+                            chart = primary;
+                        }
+                        else
+                        {
+                            var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
+                            chart = new ProbeChart(monitor, string.Empty);
+                            monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
+                            WireChart(chart);
+                        }
+
+                        ApplyChartSettings(chart, chartSetting, capacity);
+                        group.Charts.Add(chart);
                     }
 
-                    ApplyChartSettings(chart, chartSetting, capacity);
-                    group.Charts.Add(chart);
+                    tabGroup.Tabs.Add(group);
+                    tabIndex++;
                 }
-
-                Groups.Add(group);
             }
 
-            SelectedGroup = Groups[0];
+            SetSelectedTabGroupCore(TabGroups[0]);
 
             HistoryCapacity = settings.HistoryCapacity is >= 100 and <= 50000 ? settings.HistoryCapacity : HistoryCapacity;
             HistoryCapacityText = HistoryCapacity.ToString();
@@ -925,8 +911,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void Exit() => _applicationService.Shutdown();
 
     [RelayCommand]
-    private void OpenSqlImport()
+    private async Task OpenSqlImportAsync()
     {
+        await LoadSqlImportSettingsAsync();
         var window = new SqlImportWindow(this)
         {
             Owner = System.Windows.Application.Current.MainWindow
@@ -934,19 +921,58 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         window.ShowDialog();
     }
 
+    private static string SqlImportSettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "VisualPing", "sql-import-settings.xml");
+
+    public async Task LoadSqlImportSettingsAsync()
+    {
+        try
+        {
+            if (!File.Exists(SqlImportSettingsPath))
+                return;
+
+            await using var stream = File.OpenRead(SqlImportSettingsPath);
+            if (stream.Length > SettingsXml.MaximumSettingsFileBytes)
+                return;
+            using var reader = new StreamReader(stream);
+            var settings = SettingsXml.Deserialize(await reader.ReadToEndAsync());
+            if (settings is null)
+                return;
+
+            SqlImportServer = string.IsNullOrWhiteSpace(settings.SqlServer) ? "localhost" : settings.SqlServer;
+            SqlImportDatabase = settings.SqlDatabase ?? string.Empty;
+            SqlImportAuthMode = settings.SqlAuthMode is 0 or 1 ? settings.SqlAuthMode : 0;
+            SqlImportUserName = settings.SqlUserName ?? string.Empty;
+            SqlImportPassword = settings.SqlPassword ?? string.Empty;
+            SqlImportTrustServerCertificate = settings.SqlTrustServerCertificate;
+            SqlImportQuery = string.IsNullOrWhiteSpace(settings.SqlQuery) ? string.Empty : settings.SqlQuery;
+        }
+        catch
+        {
+            // Best effort: connection settings are not critical.
+        }
+    }
+
     public async Task SaveSqlImportSettingsAsync()
     {
         try
         {
-            var settings = await _settingsService.LoadAsync() ?? new PingSettings();
-            settings.SqlServer = SqlImportServer;
-            settings.SqlDatabase = SqlImportDatabase;
-            settings.SqlAuthMode = SqlImportAuthMode;
-            settings.SqlUserName = SqlImportUserName;
-            settings.SqlPassword = SqlImportPassword;
-            settings.SqlTrustServerCertificate = SqlImportTrustServerCertificate;
-            settings.SqlQuery = SqlImportQuery;
-            await _settingsService.SaveAsync(settings);
+            var settings = new PingSettings
+            {
+                SqlServer = SqlImportServer,
+                SqlDatabase = SqlImportDatabase,
+                SqlAuthMode = SqlImportAuthMode,
+                SqlUserName = SqlImportUserName,
+                SqlPassword = SqlImportPassword,
+                SqlTrustServerCertificate = SqlImportTrustServerCertificate,
+                SqlQuery = SqlImportQuery,
+            };
+
+            var directory = Path.GetDirectoryName(SqlImportSettingsPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
+            await File.WriteAllTextAsync(SqlImportSettingsPath, SettingsXml.Serialize(settings), Encoding.UTF8);
         }
         catch
         {
@@ -971,6 +997,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _settingsWindow.Activate();
         }
+    }
+
+    private TabSettingsWindow? _tabSettingsWindow;
+    private ProbeGroup? _tabSettingsGroup;
+
+    [RelayCommand]
+    private void OpenTabSettings(ProbeGroup? group)
+    {
+        if (group is null)
+            return;
+
+        if (_tabSettingsWindow is { IsVisible: true } && ReferenceEquals(_tabSettingsGroup, group))
+        {
+            _tabSettingsWindow.Activate();
+            return;
+        }
+
+        _tabSettingsWindow?.Close();
+        _tabSettingsGroup = group;
+        _tabSettingsWindow = new TabSettingsWindow(group, this)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        _tabSettingsWindow.Closed += (_, _) =>
+        {
+            _tabSettingsWindow = null;
+            _tabSettingsGroup = null;
+        };
+        _tabSettingsWindow.Show();
     }
 
     [RelayCommand]
@@ -1231,8 +1286,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnSelectedGroupChanged(ProbeGroup group)
     {
+        if (group.TabGroup is { } tabGroup && !ReferenceEquals(tabGroup, _selectedTabGroup))
+            SetSelectedTabGroupCore(tabGroup);
         group.Charts.CollectionChanged += OnSelectedGroupChartsChanged;
+        ApplyGroupSettingsToViewModel(group);
+        OnPropertyChanged(nameof(Charts));
+        OnPropertyChanged(nameof(IsSelectedTabEmpty));
+        UpdateChartRunningState();
+        UpdateLegend();
+    }
 
+    private void OnSelectedGroupChartsChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
+    {
+        OnPropertyChanged(nameof(IsSelectedTabEmpty));
+        UpdateChartRunningState();
+    }
+
+    /// <summary>Copies tab settings to the view model when the tab is the selected one.</summary>
+    public void ApplyGroupSettingsToViewModel(ProbeGroup group)
+    {
+        if (!ReferenceEquals(group, SelectedGroup))
+            return;
+
+        var wasSwitching = _switchingGroup;
         _switchingGroup = true;
         try
         {
@@ -1253,20 +1329,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            _switchingGroup = false;
+            _switchingGroup = wasSwitching;
         }
-
-        OnPropertyChanged(nameof(Charts));
-        OnPropertyChanged(nameof(IsSelectedTabEmpty));
-        UpdateChartRunningState();
-        UpdateLegend();
-        UpdateStatistics();
-    }
-
-    private void OnSelectedGroupChartsChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
-    {
-        OnPropertyChanged(nameof(IsSelectedTabEmpty));
-        UpdateChartRunningState();
     }
 
     private void CopyDisplaySettingsToGroup(ProbeGroup group)
@@ -1298,62 +1362,87 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void AddGroup()
     {
+        var tabGroup = SelectedTabGroup;
+        if (tabGroup is null)
+            return;
+
         var group = new ProbeGroup
         {
-            Name = $"Tab {Groups.Count + 1}",
-            ColourHex = ProbeGroup.Colours[Groups.Count % ProbeGroup.Colours.Count]
+            Name = NextTabName(tabGroup),
+            ColourHex = ProbeGroup.Colours[AllTabs.Count() % ProbeGroup.Colours.Count],
+            TabGroup = tabGroup
         };
 
         CopyDisplaySettingsToGroup(group);
-        Groups.Add(group);
+        tabGroup.Tabs.Add(group);
         SelectedGroup = group;
     }
 
     [RelayCommand]
-    private void DuplicateGroup(ProbeGroup? group)
+    private void AddTabGroup()
     {
-        if (group is null)
-            return;
-
-        var copy = new ProbeGroup
+        var tabGroup = new TabGroup { Name = NextGroupName() };
+        var tab = new ProbeGroup
         {
-            Name = string.IsNullOrWhiteSpace(group.Name) ? "Tab copy" : $"{group.Name} copy",
-            ColourHex = group.ColourHex,
-            PixelSize = group.PixelSize,
-            TitleFontFamily = group.TitleFontFamily,
-            TitleFontSize = group.TitleFontSize,
-            TitleFontBold = group.TitleFontBold,
-            TitleRightToLeft = group.TitleRightToLeft,
-            TitleAlignment = group.TitleAlignment,
-            ShowGrid = group.ShowGrid,
-            ShowHeatmapCharts = group.ShowHeatmapCharts,
-            ShowSpikeCharts = group.ShowSpikeCharts,
-            ShowBarCharts = group.ShowBarCharts,
-            SelectedColourScale = group.SelectedColourScale,
-            SelectedHttpsMetric = group.SelectedHttpsMetric,
-            ChartLayoutMode = group.ChartLayoutMode,
-            SelectedProbe = group.SelectedProbe
+            Name = NextTabName(tabGroup),
+            ColourHex = ProbeGroup.Colours[AllTabs.Count() % ProbeGroup.Colours.Count],
+            TabGroup = tabGroup
         };
 
-        foreach (var source in group.Charts)
-        {
-            var capacity = source.Monitor.History.Capacity;
-            var monitor = new ProbeMonitorService(new ProbeHistory(capacity), _transport, _loggerFactory.CreateLogger<ProbeMonitorService>());
-            var chart = new ProbeChart(monitor, string.Empty)
-            {
-                Name = source.Name,
-                HistoryCapacityText = capacity.ToString(),
-                ShowHttpsPhases = source.ShowHttpsPhases
-            };
+        CopyDisplaySettingsToGroup(tab);
+        tabGroup.Tabs.Add(tab);
+        TabGroups.Add(tabGroup);
+        // Selects the new group and its first tab (the new tab).
+        SetSelectedTabGroupCore(tabGroup);
+    }
 
-            CopyChartConfiguration(chart, source);
-            monitor.UpdateTiming(TimeoutMilliseconds, IntervalMilliseconds);
-            WireChart(chart);
-            copy.Charts.Add(chart);
+    private static string NextTabName(TabGroup tabGroup)
+    {
+        var index = tabGroup.Tabs.Count + 1;
+        while (tabGroup.Tabs.Any(tab => string.Equals(tab.Name, $"Tab {index}", StringComparison.OrdinalIgnoreCase)))
+            index++;
+        return $"Tab {index}";
+    }
+
+    private string NextGroupName()
+    {
+        var index = TabGroups.Count + 1;
+        while (TabGroups.Any(candidate => string.Equals(candidate.Name, $"Group {index}", StringComparison.OrdinalIgnoreCase)))
+            index++;
+        return $"Group {index}";
+    }
+
+    /// <summary>Renames a group. A group name must not be empty or equal to another group name.</summary>
+    public bool TryRenameTabGroup(TabGroup tabGroup, string? newName)
+    {
+        var name = (newName ?? string.Empty).Trim();
+        if (name.Length == 0 || TabGroups.Any(other => !ReferenceEquals(other, tabGroup) && string.Equals(other.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            StatusMessage = "Group name is empty or already used.";
+            HasStatusError = true;
+            return false;
         }
 
-        Groups.Add(copy);
-        SelectedGroup = copy;
+        tabGroup.Name = name;
+        return true;
+    }
+
+    /// <summary>Renames a tab. A tab name must not be empty or equal to another tab name in the same group.</summary>
+    public bool TryRenameTab(ProbeGroup tab, string? newName)
+    {
+        var name = (newName ?? string.Empty).Trim();
+        var tabGroup = tab.TabGroup;
+        if (tabGroup is not null &&
+            name.Length > 0 &&
+            !tabGroup.Tabs.Any(other => !ReferenceEquals(other, tab) && string.Equals(other.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            tab.Name = name;
+            return true;
+        }
+
+        StatusMessage = "Tab name is empty or already used in this group.";
+        HasStatusError = true;
+        return false;
     }
 
     [RelayCommand]
@@ -1362,16 +1451,89 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (group is null)
             return;
 
-        if (PrimaryChart is { } primary && group.Charts.Contains(primary))
+        var tabGroup = TabGroups.FirstOrDefault(candidate => candidate.Tabs.Contains(group));
+        if (tabGroup is null)
+            return;
+
+        await StopAndDisposeTabAsync(group);
+
+        if (TabGroups.Count == 1 && tabGroup.Tabs.Count == 1)
+        {
+            // Closing the last tab: keep it, but empty it and give it a fresh name and colour.
+            group.Name = "Tab 1";
+            group.ColourHex = ProbeGroup.Colours[0];
+            group.IsEditing = false;
+        }
+        else
+        {
+            var wasSelected = ReferenceEquals(group, SelectedGroup);
+            var index = tabGroup.Tabs.IndexOf(group);
+            var tabGroupIndex = TabGroups.IndexOf(tabGroup);
+
+            // Select another tab first. Removing the selected tab from the tab control crashes WPF.
+            if (wasSelected)
+            {
+                if (tabGroup.Tabs.Count > 1)
+                {
+                    var nextIndex = index < tabGroup.Tabs.Count - 1 ? index + 1 : index - 1;
+                    SelectedGroup = tabGroup.Tabs[nextIndex];
+                }
+                else
+                {
+                    var nextGroupIndex = tabGroupIndex < TabGroups.Count - 1 ? tabGroupIndex + 1 : tabGroupIndex - 1;
+                    SetSelectedTabGroupCore(TabGroups[nextGroupIndex]);
+                }
+            }
+
+            tabGroup.Tabs.Remove(group);
+            group.TabGroup = null;
+
+            if (tabGroup.Tabs.Count == 0)
+                TabGroups.Remove(tabGroup);
+        }
+
+        UpdateChartRunningState();
+        StatusMessage = "Tab closed.";
+        HasStatusError = false;
+    }
+
+    [RelayCommand]
+    private async Task CloseTabGroupAsync(TabGroup? tabGroup)
+    {
+        if (tabGroup is null || TabGroups.Count <= 1 || !TabGroups.Contains(tabGroup))
+            return;
+
+        var index = TabGroups.IndexOf(tabGroup);
+        if (ReferenceEquals(tabGroup, _selectedTabGroup))
+        {
+            // Leave the group first. Clearing a visible tab list with the selected tab still in it crashes WPF.
+            var nextIndex = index < TabGroups.Count - 1 ? index + 1 : index - 1;
+            SetSelectedTabGroupCore(TabGroups[nextIndex]);
+        }
+
+        foreach (var tab in tabGroup.Tabs.ToList())
+        {
+            await StopAndDisposeTabAsync(tab);
+            tab.TabGroup = null;
+        }
+
+        tabGroup.Tabs.Clear();
+        TabGroups.Remove(tabGroup);
+
+        UpdateChartRunningState();
+        StatusMessage = "Group closed.";
+        HasStatusError = false;
+    }
+
+    private async Task StopAndDisposeTabAsync(ProbeGroup tab)
+    {
+        if (PrimaryChart is { } primary && tab.Charts.Contains(primary))
         {
             primary.PropertyChanged -= PrimaryChart_PropertyChanged;
             _primaryChart = null;
         }
 
-        if (ReferenceEquals(group, SelectedGroup))
-            SelectedGroup = Groups.First(candidate => !ReferenceEquals(candidate, group));
-
-        foreach (var chart in group.Charts.ToList())
+        foreach (var chart in tab.Charts.ToList())
         {
             try
             {
@@ -1385,28 +1547,56 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             chart.Dispose();
         }
 
-        group.Charts.Clear();
+        tab.Charts.Clear();
+    }
 
-        if (Groups.Count <= 1)
-        {
-            // Closing the last tab: keep it, but empty it and give it a fresh name and colour.
-            group.Name = "Tab 1";
-            group.ColourHex = ProbeGroup.Colours[0];
-            group.IsEditing = false;
-        }
-        else
-        {
-            Groups.Remove(group);
-        }
+    /// <summary>Moves a tab to another group. Used by Tab Settings and by drag and drop on a group chip.</summary>
+    public void MoveTabToGroup(ProbeGroup tab, TabGroup? targetGroup, bool selectTab = false)
+    {
+        if (targetGroup is null || !TabGroups.Contains(targetGroup) || targetGroup.Tabs.Count == 0)
+            return;
 
-        UpdateChartRunningState();
-        StatusMessage = "Tab closed.";
-        HasStatusError = false;
+        var sourceGroup = TabGroups.FirstOrDefault(candidate => candidate.Tabs.Contains(tab));
+        if (sourceGroup is null || ReferenceEquals(sourceGroup, targetGroup) || targetGroup.Tabs.Contains(tab))
+            return;
+
+        var wasSelected = ReferenceEquals(tab, SelectedGroup);
+        var selectMovedTab = wasSelected || selectTab;
+
+        // Switch the view first. Removing the selected tab from the tab control crashes WPF.
+        if (selectMovedTab)
+            SetSelectedTabGroupCore(targetGroup);
+
+        sourceGroup.Tabs.Remove(tab);
+        targetGroup.Tabs.Add(tab);
+        tab.TabGroup = targetGroup;
+
+        if (sourceGroup.Tabs.Count == 0 && TabGroups.Count > 1)
+            TabGroups.Remove(sourceGroup);
+
+        if (selectMovedTab)
+            SelectedGroup = tab;
+    }
+
+    /// <summary>Reorders a tab inside its group when tabs are dragged.</summary>
+    public void MoveTab(ProbeGroup dragged, ProbeGroup target)
+    {
+        var tabGroup = TabGroups.FirstOrDefault(candidate => candidate.Tabs.Contains(dragged));
+        if (tabGroup is null || !ReferenceEquals(tabGroup, SelectedTabGroup) || !tabGroup.Tabs.Contains(target))
+            return;
+
+        var oldIndex = tabGroup.Tabs.IndexOf(dragged);
+        var newIndex = tabGroup.Tabs.IndexOf(target);
+        if (oldIndex < 0 || newIndex < 0)
+            return;
+
+        tabGroup.Tabs.Move(oldIndex, newIndex);
+        SelectedGroup = dragged;
     }
 
     private async Task StopAllGroupsAsync()
     {
-        foreach (var group in Groups.ToList())
+        foreach (var group in AllTabs.ToList())
         {
             foreach (var chart in group.Charts.ToList())
             {
@@ -1443,6 +1633,50 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         HistoryCapacity = settings.HistoryCapacity,
         ShowHttpsPhases = settings.ShowHttpsPhases
     };
+
+    /// <summary>
+    /// Builds the tab group layout from saved settings. Files saved before tab groups
+    /// existed have no group data, so all their tabs land in one group named "Group 1".
+    /// </summary>
+    public static List<(TabGroup Group, List<ChartGroupSettings> Tabs)> ResolveTabGroups(PingSettings settings)
+    {
+        var groupSettings = settings.Groups is { Count: > 0 }
+            ? settings.Groups
+            : new List<ChartGroupSettings> { LegacyGroup(settings) };
+
+        var tabGroupNames = settings.TabGroups?
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? new List<string>();
+        if (tabGroupNames.Count == 0)
+            tabGroupNames.Add("Group 1");
+
+        var resolvedGroups = new List<(TabGroup Group, List<ChartGroupSettings> Tabs)>();
+        var groupsByName = new Dictionary<string, (TabGroup Group, List<ChartGroupSettings> Tabs)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in tabGroupNames)
+        {
+            var entry = (Group: new TabGroup { Name = name }, Tabs: new List<ChartGroupSettings>());
+            resolvedGroups.Add(entry);
+            groupsByName[name] = entry;
+        }
+
+        foreach (var groupSetting in groupSettings)
+        {
+            var tabGroupName = string.IsNullOrWhiteSpace(groupSetting.TabGroup) ? tabGroupNames[0] : groupSetting.TabGroup.Trim();
+            if (!groupsByName.TryGetValue(tabGroupName, out var entry))
+            {
+                entry = (Group: new TabGroup { Name = tabGroupName }, Tabs: new List<ChartGroupSettings>());
+                resolvedGroups.Add(entry);
+                groupsByName[tabGroupName] = entry;
+            }
+
+            entry.Tabs.Add(groupSetting);
+        }
+
+        resolvedGroups.RemoveAll(entry => entry.Tabs.Count == 0);
+        return resolvedGroups;
+    }
 
     private static ChartGroupSettings LegacyGroup(PingSettings settings) => new()
     {
@@ -1483,6 +1717,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private static ChartGroupSettings ToGroupSettings(ProbeGroup group) => new()
     {
         Name = group.Name,
+        TabGroup = group.TabGroup?.Name ?? string.Empty,
         ColourHex = group.ColourHex,
         PixelSize = group.PixelSize,
         TitleFontFamily = group.TitleFontFamily,
@@ -1524,6 +1759,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (chart is null || chart.IsDisposed)
             return;
 
+        var source = AllTabs.FirstOrDefault(group => group.Charts.Contains(chart));
+        MoveTargetGroups.Clear();
+        foreach (var group in AllTabs)
+        {
+            if (!ReferenceEquals(group, source))
+                MoveTargetGroups.Add(group);
+        }
+        MoveTargetGroup = MoveTargetGroups.FirstOrDefault()
+            ?? AllTabs.FirstOrDefault();
+
         var window = new ProbeSettingsWindow
         {
             DataContext = chart,
@@ -1540,6 +1785,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (_disposed)
                 return;
+            chart.RecordState(sample);
             chart.HistoryVersion++;
             var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
             chart.HasError = !sample.IsSuccess || thresholdExceeded;
@@ -1559,24 +1805,104 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void SortCharts()
     {
-        if (Charts.Count <= 1)
+        foreach (var group in AllTabs)
+            SortGroupCharts(group);
+    }
+
+    private void SortGroupCharts(ProbeGroup group)
+    {
+        if (group.Charts.Count <= 1)
             return;
 
-        var primary = Charts[0];
-        var rest = Charts.Skip(1).ToList();
-
-        rest = ChartSortMode switch
+        var now = DateTimeOffset.UtcNow;
+        var timeoutGracePeriod = TimeSpan.FromSeconds(Math.Clamp(SortTimeoutSeconds, 1, 3600));
+        var sorted = ChartSortMode switch
         {
-            ChartSortMode.Name => rest.OrderBy(c => c.DisplayName).ToList(),
-            ChartSortMode.IpAddress => rest.OrderBy(c => c.Target).ToList(),
-            ChartSortMode.ProbeType => rest.OrderBy(c => c.SelectedProbe).ThenBy(c => c.Target).ToList(),
-            _ => rest
+            ChartSortMode.Name => group.Charts.OrderBy(c => c.DisplayName).ToList(),
+            ChartSortMode.IpAddress => group.Charts.OrderBy(c => c.Target).ToList(),
+            ChartSortMode.ProbeType => group.Charts.OrderBy(c => c.SelectedProbe).ThenBy(c => c.Target).ToList(),
+            ChartSortMode.LastPing => group.Charts
+                .OrderBy(c => IsTimedOut(c, now, timeoutGracePeriod) ? 0 : 1)
+                .ThenBy(LatestLatencySortKey)
+                .ThenBy(c => c.DisplayName)
+                .ToList(),
+            _ => group.Charts.ToList()
         };
 
-        Charts.Clear();
-        Charts.Add(primary);
-        foreach (var chart in rest)
-            Charts.Add(chart);
+        if (group.Charts.SequenceEqual(sorted))
+            return;
+
+        // Move in place so the UI keeps the existing chart controls.
+        for (var targetIndex = 0; targetIndex < sorted.Count; targetIndex++)
+        {
+            var currentIndex = group.Charts.IndexOf(sorted[targetIndex]);
+            if (currentIndex != targetIndex)
+                group.Charts.Move(currentIndex, targetIndex);
+        }
+    }
+
+    /// <summary>A recent timeout does not count yet; only a node with no answer for the grace period is timed out.</summary>
+    private static bool IsTimedOut(ProbeChart chart, DateTimeOffset now, TimeSpan timeoutGracePeriod)
+    {
+        var latest = chart.History.GetLatest(1);
+        if (latest.Length == 0)
+            return true;
+        var sample = latest[0];
+        if (sample.IsSuccess && sample.LatencyMilliseconds.HasValue)
+            return false;
+        return now - sample.Timestamp >= timeoutGracePeriod;
+    }
+
+    private static double LatestLatencySortKey(ProbeChart chart)
+    {
+        // Use the last successful latency so a single recent timeout does not move the node.
+        var samples = chart.History.GetLatest(100);
+        for (var index = samples.Length - 1; index >= 0; index--)
+        {
+            var sample = samples[index];
+            if (sample.IsSuccess && sample.LatencyMilliseconds.HasValue)
+                return sample.LatencyMilliseconds.Value;
+        }
+
+        return double.MaxValue;
+    }
+
+    [RelayCommand]
+    private void SortNow() => SortCharts();
+
+    [RelayCommand]
+    private void MoveChartToTab(ProbeChart? chart)
+    {
+        if (chart is null || chart.IsDisposed)
+            return;
+
+        var target = MoveTargetGroup;
+        if (target is null)
+        {
+            StatusMessage = "Select a target tab first.";
+            HasStatusError = true;
+            return;
+        }
+
+        if (!MoveChartToGroup(chart, target))
+            return;
+    }
+
+    public bool MoveChartToGroup(ProbeChart chart, ProbeGroup target)
+    {
+        if (chart.IsDisposed)
+            return false;
+
+        var source = AllTabs.FirstOrDefault(group => group.Charts.Contains(chart));
+        if (source is null || ReferenceEquals(source, target))
+            return false;
+
+        source.Charts.Remove(chart);
+        target.Charts.Add(chart);
+
+        StatusMessage = $"Moved {chart.DisplayName} to {target.Name}.";
+        HasStatusError = false;
+        return true;
     }
 
 
@@ -1599,18 +1925,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         foreach (var chart in Charts)
         {
             chart.Monitor.History.Clear();
+            chart.ClearStateHistory();
             chart.StatusMessage = "Ready";
             chart.HasError = false;
-        }
-        foreach (var chart in Charts)
             chart.HistoryVersion++;
-        CurrentValue = "-- ms";
-        ConnectTime = "-- ms";
-        DnsTime = "-- ms";
-        TlsTime = "-- ms";
-        FirstByteTime = "-- ms";
-        AddressCountText = "--";
-        UpdateStatistics();
+        }
     }
 
     private void OnSampleReceived(object? sender, ProbeSample sample)
@@ -1622,6 +1941,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (PrimaryChart is { } primaryChart)
             {
+                primaryChart.RecordState(sample);
                 primaryChart.HistoryVersion++;
                 var thresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
                 primaryChart.HasError = !sample.IsSuccess || thresholdExceeded;
@@ -1632,16 +1952,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         : "OK";
             }
 
-            CurrentValue = FormatCurrentValue(sample);
             var globalThresholdExceeded = LatencyThresholdMilliseconds > 0 && sample.IsSuccess && sample.LatencyMilliseconds.HasValue && sample.LatencyMilliseconds.Value > LatencyThresholdMilliseconds;
             HasStatusError = !sample.IsSuccess || globalThresholdExceeded;
             StatusMessage = !sample.IsSuccess
-                ? $"{CurrentValue} {sample.Error}".Trim()
+                ? $"{FormatCurrentValue(sample)} {sample.Error}".Trim()
                 : globalThresholdExceeded
                     ? $"Latency {sample.LatencyMilliseconds:F1} ms above threshold {LatencyThresholdMilliseconds} ms"
                     : $"Probing {DescribeCurrentTarget()}".TrimEnd();
-            UpdateExtraStatistics();
-            UpdateStatistics();
         });
     }
 
@@ -1686,19 +2003,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             chart.HistoryVersion++;
     }
 
-    private static void CopyChartConfiguration(ProbeChart target, ProbeChart source)
-    {
-        target.SelectedProbe = source.SelectedProbe;
-        target.Address = source.Address;
-        target.TcpHost = source.TcpHost;
-        target.TcpPort = source.TcpPort;
-        target.HttpsUrl = source.HttpsUrl;
-        target.DnsHost = source.DnsHost;
-        target.DnsServer = source.DnsServer;
-        target.JitterHost = source.JitterHost;
-        target.JitterPort = source.JitterPort;
-    }
-
     private void ResizeHistory(int capacity)
     {
         foreach (var chart in Charts)
@@ -1709,30 +2013,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         HistoryCapacity = capacity;
         HistoryCapacityText = capacity.ToString();
-        UpdateStatistics();
-    }
-
-    private void UpdateStatistics()
-    {
-        var statistics = _probeMonitor.History.GetStatistics();
-        SampleCount = statistics.Count > 0 ? statistics.Count.ToString("N0") : "--";
-        AverageValue = statistics.SuccessfulCount > 0 ? $"{statistics.AverageLatency:F1} ms" : "-- ms";
-        PacketLoss = $"{statistics.PacketLossPercent:F1}%";
-        Duration = statistics.Duration.TotalHours >= 1
-            ? statistics.Duration.ToString(@"hh\:mm\:ss")
-            : statistics.Duration.ToString(@"mm\:ss");
-    }
-
-    private void UpdateExtraStatistics()
-    {
-        var latest = _probeMonitor.History.GetLatest(1);
-        var sample = latest.Length > 0 ? latest[0] : null;
-
-        ConnectTime = FormatMilliseconds(sample?.ConnectMilliseconds);
-        DnsTime = FormatMilliseconds(sample?.DnsMilliseconds);
-        TlsTime = FormatMilliseconds(sample?.TlsMilliseconds);
-        FirstByteTime = FormatMilliseconds(sample?.FirstByteMilliseconds);
-        AddressCountText = sample?.AddressCount is int count ? count.ToString("N0") : "--";
     }
 
     private void UpdateLegend()
@@ -1746,8 +2026,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LegendItems.Add(new LegendItem(item.Label, brush, item.ShowSwatch));
         }
     }
-
-    private static string FormatMilliseconds(double? value) => value.HasValue ? $"{value.Value:F1} ms" : "-- ms";
 
     private static string FormatCurrentValue(ProbeSample sample)
     {
@@ -1777,10 +2055,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _tabLoopTimer.Stop();
+        _sortTimer.Stop();
         _metricsServer.Dispose();
         _probeMonitor.SampleReceived -= OnSampleReceived;
         _probeMonitor.StateChanged -= OnStateChanged;
-        foreach (var group in Groups)
+        foreach (var group in AllTabs)
         {
             foreach (var chart in group.Charts)
             {

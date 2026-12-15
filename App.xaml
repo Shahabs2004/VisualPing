@@ -5,6 +5,10 @@
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/SkinDefault.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/Theme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <FontFamily x:Key="AppFont">Segoe UI Variable Text, Segoe UI</FontFamily>
             <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
             <Color x:Key="WindowBackgroundColor">#F3F6FA</Color>
@@ -43,11 +47,6 @@
                 <Setter Property="FontWeight" Value="SemiBold" />
             </Style>
 
-            <Style x:Key="SectionText" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="14" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-            </Style>
-
             <Style x:Key="MutedText" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
@@ -57,19 +56,6 @@
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
                 <Setter Property="VerticalAlignment" Value="Center" />
-            </Style>
-
-            <Style x:Key="StatisticValue" TargetType="TextBlock" BasedOn="{StaticResource SectionText}">
-                <Setter Property="HorizontalAlignment" Value="Right" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-            </Style>
-
-            <Style x:Key="CurrentPingText" TargetType="TextBlock" BasedOn="{StaticResource StatisticValue}">
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding HasStatusError}" Value="True">
-                        <Setter Property="Foreground" Value="{StaticResource Danger}" />
-                    </DataTrigger>
-                </Style.Triggers>
             </Style>
 
             <Style TargetType="GroupBox">
