@@ -86,10 +86,15 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
         _viewModel.SqlImportQuery = queryBox.Text;
     }
 
-    private async void TestConnection_Click(object sender, RoutedEventArgs e)
+    private async Task PersistConnectionSettingsAsync()
     {
         SyncToViewModel();
         await _viewModel.SaveSqlImportSettingsAsync();
+    }
+
+    private async void TestConnection_Click(object sender, RoutedEventArgs e)
+    {
+        await PersistConnectionSettingsAsync();
         statusText.Text = "Testing connection...";
         statusText.Foreground = System.Windows.Media.Brushes.Gray;
 
@@ -109,8 +114,7 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
 
     private async void FetchPreview_Click(object sender, RoutedEventArgs e)
     {
-        SyncToViewModel();
-        await _viewModel.SaveSqlImportSettingsAsync();
+        await PersistConnectionSettingsAsync();
         statusText.Text = "Fetching data...";
         statusText.Foreground = System.Windows.Media.Brushes.Gray;
 
@@ -149,8 +153,7 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
 
         try
         {
-            SyncToViewModel();
-            await _viewModel.SaveSqlImportSettingsAsync();
+            await PersistConnectionSettingsAsync();
             var table = await FetchDataAsync();
             var added = 0;
             var skipped = 0;
@@ -278,8 +281,7 @@ SELECT '8.8.8.8', 'Google DNS', 'dns', 0, '', '8.8.8.8';";
 
     private async void Close_Click(object sender, RoutedEventArgs e)
     {
-        SyncToViewModel();
-        await _viewModel.SaveSqlImportSettingsAsync();
+        await PersistConnectionSettingsAsync();
         Close();
     }
 }
