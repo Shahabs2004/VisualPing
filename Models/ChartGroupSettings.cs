@@ -6,6 +6,8 @@ namespace VisualPing.Models;
 public sealed class ChartGroupSettings
 {
     public string Name { get; set; } = string.Empty;
+    /// <summary>Name of the tab group this tab belongs to. Empty in files saved before groups existed.</summary>
+    public string TabGroup { get; set; } = string.Empty;
     public string ColourHex { get; set; } = "#64748B";
     public int PixelSize { get; set; } = 4;
     public bool ShowGrid { get; set; } = true;

@@ -116,6 +116,21 @@
                     <CheckBox Content="Show HTTPS phases"
                               IsChecked="{Binding ShowHttpsPhases, Mode=TwoWay}" />
                 </GroupBox>
+
+                <GroupBox Header="Move to another tab" Margin="0,12,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Target tab" Style="{StaticResource StatisticLabel}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding Owner.DataContext.MoveTargetGroups, RelativeSource={RelativeSource AncestorType=Window}}"
+                                  DisplayMemberPath="Name"
+                                  SelectedItem="{Binding Owner.DataContext.MoveTargetGroup, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" />
+                        <Button Content="Move to tab"
+                                Command="{Binding Owner.DataContext.MoveChartToTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}"
+                                Style="{StaticResource SecondaryButton}"
+                                HorizontalAlignment="Left"
+                                Margin="0,8,0,0" />
+                    </StackPanel>
+                </GroupBox>
             </StackPanel>
         </ScrollViewer>
 

@@ -13,6 +13,7 @@ namespace VisualPing.Services;
 public sealed record ChartSeries(
     string Name,
     string Group,
+    string TabGroup,
     string Target,
     ProbeKind Kind,
     IReadOnlyList<ProbeSample> Samples,
@@ -54,6 +55,7 @@ public static class ChartsJsonBuilder
 
         builder.Append("{\"name\":\"").Append(Escape(chart.Name)).Append('"');
         builder.Append(",\"group\":\"").Append(Escape(chart.Group)).Append('"');
+        builder.Append(",\"tabGroup\":\"").Append(Escape(chart.TabGroup)).Append('"');
         builder.Append(",\"target\":\"").Append(Escape(chart.Target)).Append('"');
         builder.Append(",\"probe\":\"").Append(Escape(chart.Kind.ToString())).Append('"');
 

@@ -21,6 +21,7 @@ public sealed class PingSettings
     public bool ShowTabsInFullScreen { get; set; } = true;
     public bool TabLoopEnabled { get; set; }
     public int TabLoopSeconds { get; set; } = 10;
+    public int SortTimeoutSeconds { get; set; } = 30;
     public int PixelSize { get; set; } = 4;
     public int LatencyThresholdMilliseconds { get; set; }
     public string TitleFontFamily { get; set; } = "Segoe UI";
@@ -54,4 +55,7 @@ public sealed class PingSettings
 
     /// <summary>Tabs. Empty in files written before tabs existed.</summary>
     public List<ChartGroupSettings> Groups { get; set; } = new();
+
+    /// <summary>Tab group names, in order. Empty in files written before groups existed.</summary>
+    public List<string> TabGroups { get; set; } = new();
 }

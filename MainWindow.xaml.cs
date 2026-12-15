@@ -21,6 +21,12 @@ public partial class MainWindow : Window
     private ProbeChart? _popupChart;
     private FrameworkElement? _popupTarget;
     private ObservableCollection<ProbeChart>? _watchedCharts;
+    private ProbeGroup? _draggedTab;
+    private Point _tabDragStart;
+    private string? _renamingTabOriginal;
+    private string? _renamingTabGroupOriginal;
+    private ProbeChart? _draggedChart;
+    private Point _chartDragStart;
 
     public MainWindow(MainWindowViewModel viewModel)
     {
@@ -32,6 +38,9 @@ public partial class MainWindow : Window
         graphHost.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
         graphHost.MouseMove += PingGraph_MouseMove;
         graphHost.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
+        graphHost.PreviewMouseLeftButtonDown += GraphHost_PreviewMouseLeftButtonDown;
+        graphHost.PreviewMouseMove += GraphHost_PreviewMouseMove;
+        graphHost.PreviewMouseLeftButtonUp += GraphHost_PreviewMouseLeftButtonUp;
         WatchSelectedCharts();
         UpdateLayout(Width);
         UpdateTitle();
@@ -133,6 +142,45 @@ public partial class MainWindow : Window
         _isDragCandidate = false;
         if (graphHost.IsMouseCaptured)
             graphHost.ReleaseMouseCapture();
+    }
+
+    private void GraphHost_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
+    {
+        if (_viewModel.IsPureDisplay || eventArguments.ClickCount != 1)
+        {
+            _draggedChart = null;
+            return;
+        }
+
+        var chart = FindChartAncestor(eventArguments.OriginalSource as DependencyObject)?.DataContext as ProbeChart;
+        if (chart is null)
+        {
+            _draggedChart = null;
+            return;
+        }
+
+        _draggedChart = chart;
+        _chartDragStart = eventArguments.GetPosition(this);
+    }
+
+    private void GraphHost_PreviewMouseMove(object sender, MouseEventArgs eventArguments)
+    {
+        if (_draggedChart is null || eventArguments.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var position = eventArguments.GetPosition(this);
+        if (Math.Abs(position.X - _chartDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(position.Y - _chartDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var chart = _draggedChart;
+        _draggedChart = null;
+        DragDrop.DoDragDrop(graphHost, chart, DragDropEffects.Move);
+    }
+
+    private void GraphHost_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs eventArguments)
+    {
+        _draggedChart = null;
     }
 
     private void UpdateChartsPanel(VisualPing.ViewModels.ChartLayoutMode mode)
@@ -263,7 +311,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ChartHeatmap_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void ChartHeatmap_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2)
         {
@@ -279,6 +327,7 @@ public partial class MainWindow : Window
 
         _popupTarget = target;
         _popupChart = target.DataContext as ProbeChart;
+        stateHistoryPanel.Visibility = Visibility.Collapsed;
         chartPopup.DataContext = _popupChart;
         chartPopupScroll.MaxHeight = Math.Max(120, graphHost.ActualHeight - 20);
         chartPopup.Visibility = Visibility.Visible;
@@ -320,8 +369,18 @@ public partial class MainWindow : Window
         chartPopup.Margin = new Thickness(left, top, 0, 0);
     }
 
+    private void StateHistory_Click(object sender, RoutedEventArgs e)
+    {
+        stateHistoryPanel.Visibility = stateHistoryPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        chartPopup.UpdateLayout();
+        PositionChartPopup();
+    }
+
     private void CloseChartPopup()
     {
+        stateHistoryPanel.Visibility = Visibility.Collapsed;
         chartPopup.Visibility = Visibility.Collapsed;
         chartPopup.DataContext = null;
         _popupChart = null;
@@ -383,14 +442,204 @@ public partial class MainWindow : Window
         return null;
     }
 
+    private void TabsControl_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
+    {
+        if (eventArguments.ClickCount == 2 || IsInsideButton(eventArguments.OriginalSource as DependencyObject))
+        {
+            _draggedTab = null;
+            return;
+        }
+
+        var group = FindProbeGroup(eventArguments.OriginalSource as DependencyObject);
+        if (group is null || group.IsEditing)
+        {
+            _draggedTab = null;
+            return;
+        }
+
+        _draggedTab = group;
+        _tabDragStart = eventArguments.GetPosition(this);
+    }
+
+    private void TabsControl_PreviewMouseMove(object sender, MouseEventArgs eventArguments)
+    {
+        if (_draggedTab is null || eventArguments.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var position = eventArguments.GetPosition(this);
+        if (Math.Abs(position.X - _tabDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(position.Y - _tabDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        try
+        {
+            DragDrop.DoDragDrop(tabsControl, _draggedTab, DragDropEffects.Move);
+        }
+        finally
+        {
+            _draggedTab = null;
+        }
+    }
+
+    private void TabsControl_DragOver(object sender, DragEventArgs eventArguments)
+    {
+        if (_draggedTab is not null ||
+            eventArguments.Data.GetDataPresent(typeof(ProbeGroup)) ||
+            eventArguments.Data.GetDataPresent(typeof(ProbeChart)))
+            eventArguments.Effects = DragDropEffects.Move;
+        else
+            eventArguments.Effects = DragDropEffects.None;
+        eventArguments.Handled = true;
+    }
+
+    private void TabsControl_Drop(object sender, DragEventArgs eventArguments)
+    {
+        var target = FindProbeGroup(eventArguments.OriginalSource as DependencyObject);
+        if (target is null)
+            return;
+
+        if (eventArguments.Data.GetData(typeof(ProbeChart)) is ProbeChart draggedChart)
+        {
+            if (!target.Charts.Contains(draggedChart))
+                _viewModel.MoveChartToGroup(draggedChart, target);
+            eventArguments.Handled = true;
+            return;
+        }
+
+        var dragged = _draggedTab ?? (eventArguments.Data.GetDataPresent(typeof(ProbeGroup)) ? eventArguments.Data.GetData(typeof(ProbeGroup)) as ProbeGroup : null);
+        if (dragged is null || ReferenceEquals(target, dragged))
+            return;
+
+        _viewModel.MoveTab(dragged, target);
+        eventArguments.Handled = true;
+    }
+
+    private void TabGroupChip_DragOver(object sender, DragEventArgs eventArguments)
+    {
+        eventArguments.Effects = eventArguments.Data.GetDataPresent(typeof(ProbeGroup))
+            ? DragDropEffects.Move
+            : DragDropEffects.None;
+        eventArguments.Handled = true;
+    }
+
+    private void TabGroupChip_Drop(object sender, DragEventArgs eventArguments)
+    {
+        if (sender is not FrameworkElement { DataContext: TabGroup tabGroup })
+            return;
+
+        if (eventArguments.Data.GetData(typeof(ProbeGroup)) is not ProbeGroup draggedTab)
+            return;
+
+        _viewModel.MoveTabToGroup(draggedTab, tabGroup, selectTab: true);
+        eventArguments.Handled = true;
+    }
+
+    private void TabGroupChip_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
+    {
+        if (IsInsideButton(eventArguments.OriginalSource as DependencyObject))
+            return;
+
+        if (sender is not FrameworkElement { DataContext: TabGroup tabGroup })
+            return;
+
+        if (eventArguments.ClickCount == 2 && !tabGroup.IsEditing)
+        {
+            _renamingTabGroupOriginal = tabGroup.Name;
+            tabGroup.IsEditing = true;
+            eventArguments.Handled = true;
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var box = FindDescendant<TextBox>(sender as DependencyObject);
+                if (box is null)
+                    return;
+
+                box.Focus();
+                box.SelectAll();
+            }), DispatcherPriority.Input);
+            return;
+        }
+
+        if (!tabGroup.IsEditing)
+            _viewModel.SelectedTabGroup = tabGroup;
+    }
+
+    private void TabGroupName_KeyDown(object sender, KeyEventArgs eventArguments)
+    {
+        if (sender is not FrameworkElement { DataContext: TabGroup tabGroup })
+            return;
+
+        if (eventArguments.Key == Key.Enter)
+        {
+            FinishTabGroupRename(tabGroup);
+            eventArguments.Handled = true;
+        }
+        else if (eventArguments.Key == Key.Escape)
+        {
+            CancelTabGroupRename(tabGroup);
+            eventArguments.Handled = true;
+        }
+    }
+
+    private void TabGroupName_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs eventArguments)
+    {
+        if (sender is FrameworkElement { DataContext: TabGroup tabGroup })
+            FinishTabGroupRename(tabGroup);
+    }
+
+    private void FinishTabGroupRename(TabGroup tabGroup)
+    {
+        if (!tabGroup.IsEditing)
+            return;
+
+        tabGroup.IsEditing = false;
+        if (!_viewModel.TryRenameTabGroup(tabGroup, tabGroup.Name) && _renamingTabGroupOriginal is not null)
+            tabGroup.Name = _renamingTabGroupOriginal;
+        _renamingTabGroupOriginal = null;
+    }
+
+    private void CancelTabGroupRename(TabGroup tabGroup)
+    {
+        if (!tabGroup.IsEditing)
+            return;
+
+        if (_renamingTabGroupOriginal is not null)
+            tabGroup.Name = _renamingTabGroupOriginal;
+        _renamingTabGroupOriginal = null;
+        tabGroup.IsEditing = false;
+    }
+
+    private static bool IsInsideButton(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is ButtonBase)
+                return true;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return false;
+    }
+
+    private static ProbeGroup? FindProbeGroup(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is FrameworkElement { DataContext: ProbeGroup group })
+                return group;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return null;
+    }
+
     private void TabHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
     {
-        if (eventArguments.ClickCount != 2)
+        if (eventArguments.ClickCount != 2 || IsInsideButton(eventArguments.OriginalSource as DependencyObject))
             return;
 
         if (sender is not FrameworkElement { DataContext: ProbeGroup group })
             return;
 
+        _renamingTabOriginal = group.Name;
         group.IsEditing = true;
         eventArguments.Handled = true;
 
@@ -412,12 +661,12 @@ public partial class MainWindow : Window
 
         if (eventArguments.Key == Key.Enter)
         {
-            group.IsEditing = false;
+            FinishTabRename(group);
             eventArguments.Handled = true;
         }
         else if (eventArguments.Key == Key.Escape)
         {
-            group.IsEditing = false;
+            CancelTabRename(group);
             eventArguments.Handled = true;
         }
     }
@@ -425,7 +674,29 @@ public partial class MainWindow : Window
     private void TabName_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs eventArguments)
     {
         if (sender is FrameworkElement { DataContext: ProbeGroup group })
-            group.IsEditing = false;
+            FinishTabRename(group);
+    }
+
+    private void FinishTabRename(ProbeGroup group)
+    {
+        if (!group.IsEditing)
+            return;
+
+        group.IsEditing = false;
+        if (!_viewModel.TryRenameTab(group, group.Name) && _renamingTabOriginal is not null)
+            group.Name = _renamingTabOriginal;
+        _renamingTabOriginal = null;
+    }
+
+    private void CancelTabRename(ProbeGroup group)
+    {
+        if (!group.IsEditing)
+            return;
+
+        if (_renamingTabOriginal is not null)
+            group.Name = _renamingTabOriginal;
+        _renamingTabOriginal = null;
+        group.IsEditing = false;
     }
 
     private static T? FindDescendant<T>(DependencyObject? node) where T : DependencyObject
@@ -477,6 +748,7 @@ public class ChartSortModeToTextConverter : System.Windows.Data.IValueConverter
                 ViewModels.ChartSortMode.Name => "Name",
                 ViewModels.ChartSortMode.IpAddress => "IP Address",
                 ViewModels.ChartSortMode.ProbeType => "Probe type",
+                ViewModels.ChartSortMode.LastPing => "Last ping",
                 _ => value.ToString() ?? string.Empty
             };
         }
@@ -521,7 +793,7 @@ public class MsToSecondsConverter : System.Windows.Data.IValueConverter
     public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
     {
         if (value is int ms)
-            return $"{ms / 1000}s";
+            return ms % 1000 == 0 ? $"{ms / 1000} s" : $"{ms / 1000.0:0.###} s";
         return value;
     }
 
