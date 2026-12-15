@@ -31,6 +31,7 @@ public sealed partial class ProbeGroup : ObservableObject
     [ObservableProperty] private string _titleFontFamily = "Segoe UI";
     [ObservableProperty] private double _titleFontSize = 11;
     [ObservableProperty] private bool _titleFontBold = true;
+    [ObservableProperty] private bool _titleRightToLeft;
     [ObservableProperty] private bool _showGrid = true;
     [ObservableProperty] private bool _showHeatmapCharts = true;
     [ObservableProperty] private bool _showSpikeCharts;

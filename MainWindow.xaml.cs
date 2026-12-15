@@ -541,6 +541,15 @@ public class BoolToFontWeightConverter : System.Windows.Data.IValueConverter
         => throw new System.NotSupportedException();
 }
 
+public class BoolToFlowDirectionConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => value is true ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
+}
+
 public class AutoGridDimensionConverter : System.Windows.Data.IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)

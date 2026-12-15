@@ -232,6 +232,9 @@
                                                                             Visibility="{Binding DataContext.ShowBarCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
                                                                             MouseLeftButtonDown="ChartHeatmap_MouseLeftButtonDown" />
                                             <TextBlock Text="{Binding DisplayName}"
+                                                       Grid.ColumnSpan="3"
+                                                       Panel.ZIndex="10"
+                                                       FlowDirection="{Binding DataContext.TitleRightToLeft, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToFlowDirection}}"
                                                        Foreground="White"
                                                        FontFamily="{Binding DataContext.TitleFontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
                                                        FontSize="{Binding DataContext.TitleFontSize, RelativeSource={RelativeSource AncestorType=Window}}"

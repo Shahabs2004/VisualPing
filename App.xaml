@@ -28,6 +28,7 @@
             <local:ChartSortModeToTextConverter x:Key="SortModeToText" />
             <local:HexToBrushConverter x:Key="HexToBrush" />
             <local:BoolToFontWeightConverter x:Key="BoolToFontWeight" />
+            <local:BoolToFlowDirectionConverter x:Key="BoolToFlowDirection" />
 
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource AppFont}" />

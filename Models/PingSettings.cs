@@ -25,6 +25,7 @@ public sealed class PingSettings
     public string TitleFontFamily { get; set; } = "Segoe UI";
     public double TitleFontSize { get; set; } = 11;
     public bool TitleFontBold { get; set; } = true;
+    public bool TitleRightToLeft { get; set; }
 
     public ProbeKind LastProbe { get; set; } = ProbeKind.Ping;
     public HttpsColorMetric HttpsColorMetric { get; set; } = HttpsColorMetric.Total;

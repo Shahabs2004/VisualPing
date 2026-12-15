@@ -93,6 +93,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _titleFontFamily = "Segoe UI";
     [ObservableProperty] private double _titleFontSize = 11;
     [ObservableProperty] private bool _titleFontBold = true;
+    [ObservableProperty] private bool _titleRightToLeft;
     [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
     [ObservableProperty] private TabPlacement _tabPlacement = TabPlacement.Top;
@@ -729,6 +730,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontFamily = TitleFontFamily,
             TitleFontSize = TitleFontSize,
             TitleFontBold = TitleFontBold,
+            TitleRightToLeft = TitleRightToLeft,
             LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
             LastProbe = primary?.SelectedProbe ?? SelectedProbe,
             HttpsColorMetric = SelectedHttpsMetric,
@@ -791,6 +793,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontFamily = string.IsNullOrWhiteSpace(settings.TitleFontFamily) ? "Segoe UI" : settings.TitleFontFamily;
             TitleFontSize = settings.TitleFontSize is >= 6 and <= 40 ? settings.TitleFontSize : 11;
             TitleFontBold = settings.TitleFontBold;
+            TitleRightToLeft = settings.TitleRightToLeft;
             LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
@@ -828,6 +831,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     TitleFontFamily = string.IsNullOrWhiteSpace(groupSetting.TitleFontFamily) ? "Segoe UI" : groupSetting.TitleFontFamily,
                     TitleFontSize = groupSetting.TitleFontSize is >= 6 and <= 40 ? groupSetting.TitleFontSize : 11,
                     TitleFontBold = groupSetting.TitleFontBold,
+                    TitleRightToLeft = groupSetting.TitleRightToLeft,
                     ShowGrid = groupSetting.ShowGrid,
                     ShowHeatmapCharts = groupSetting.ShowHeatmapCharts,
                     ShowSpikeCharts = groupSetting.ShowSpikeCharts,
@@ -1182,6 +1186,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontFamily = group.TitleFontFamily;
             TitleFontSize = group.TitleFontSize;
             TitleFontBold = group.TitleFontBold;
+            TitleRightToLeft = group.TitleRightToLeft;
             ShowGrid = group.ShowGrid;
             ShowHeatmapCharts = group.ShowHeatmapCharts;
             ShowSpikeCharts = group.ShowSpikeCharts;
@@ -1215,6 +1220,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         group.TitleFontFamily = TitleFontFamily;
         group.TitleFontSize = TitleFontSize;
         group.TitleFontBold = TitleFontBold;
+        group.TitleRightToLeft = TitleRightToLeft;
         group.ShowGrid = ShowGrid;
         group.ShowHeatmapCharts = ShowHeatmapCharts;
         group.ShowSpikeCharts = ShowSpikeCharts;
@@ -1261,6 +1267,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TitleFontFamily = group.TitleFontFamily,
             TitleFontSize = group.TitleFontSize,
             TitleFontBold = group.TitleFontBold,
+            TitleRightToLeft = group.TitleRightToLeft,
             ShowGrid = group.ShowGrid,
             ShowHeatmapCharts = group.ShowHeatmapCharts,
             ShowSpikeCharts = group.ShowSpikeCharts,
@@ -1424,6 +1431,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TitleFontFamily = group.TitleFontFamily,
         TitleFontSize = group.TitleFontSize,
         TitleFontBold = group.TitleFontBold,
+        TitleRightToLeft = group.TitleRightToLeft,
         ShowGrid = group.ShowGrid,
         ShowHeatmapCharts = group.ShowHeatmapCharts,
         ShowSpikeCharts = group.ShowSpikeCharts,

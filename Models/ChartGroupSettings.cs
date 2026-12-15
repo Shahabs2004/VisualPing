@@ -18,6 +18,7 @@ public sealed class ChartGroupSettings
     public string TitleFontFamily { get; set; } = "Segoe UI";
     public double TitleFontSize { get; set; } = 11;
     public bool TitleFontBold { get; set; } = true;
+    public bool TitleRightToLeft { get; set; }
 
     public List<ChartSettings> Charts { get; set; } = new();
 }

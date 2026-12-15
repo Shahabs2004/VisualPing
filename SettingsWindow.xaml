@@ -176,7 +176,8 @@
                         <ComboBox ItemsSource="{x:Static viewModels:MainWindowViewModel.TitleFontSizes}"
                                   SelectedItem="{Binding TitleFontSize, Mode=TwoWay}" Margin="0,0,0,12" />
 
-                        <CheckBox Content="Bold" IsChecked="{Binding TitleFontBold, Mode=TwoWay}" Margin="0,0,0,12" />
+                        <CheckBox Content="Bold" IsChecked="{Binding TitleFontBold, Mode=TwoWay}" Margin="0,0,0,8" />
+                        <CheckBox Content="Right-to-left labels" IsChecked="{Binding TitleRightToLeft, Mode=TwoWay}" Margin="0,0,0,12" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
