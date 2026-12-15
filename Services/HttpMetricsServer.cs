@@ -141,25 +141,33 @@ canvas{background:#0f172a;border-radius:4px;display:block}
 .hidden{display:none}
 </style></head><body>
 <h1>VisualPing live dashboard</h1>
+<div id='tabs' class='bar'></div>
 <div class='bar'>
 <span class='meta'>Show:</span>
 <button id='bHeat'>Heatmap</button>
-<button id='bLine'>Line</button>
+<button id='bSpike'>Spike</button>
+<button id='bBars'>Bars</button>
 <button id='bBoth'>Both</button>
 </div>
 <div id='charts' class='row'></div>
 <script>
 var mode=localStorage.getItem('vp-mode')||'both';
+if(mode==='line'){mode='spike';}
+var selectedTab=localStorage.getItem('vp-tab')||'All';
 var cards=new Map();
 var signature='';
 
 function applyMode(){
   document.getElementById('bHeat').className=(mode==='heat'?'active':'');
-  document.getElementById('bLine').className=(mode==='line'?'active':'');
+  document.getElementById('bSpike').className=(mode==='spike'?'active':'');
+  document.getElementById('bBars').className=(mode==='bars'?'active':'');
   document.getElementById('bBoth').className=(mode==='both'?'active':'');
   cards.forEach(function(card){
-    card.heat.className=(mode==='line'?'hidden':'');
-    card.line.className=(mode==='heat'?'hidden':'');
+    card.heat.className=(mode==='spike'||mode==='bars')?'hidden':'';
+    card.spike.className=(mode==='heat'||mode==='bars')?'hidden':'';
+    card.bars.className=(mode==='heat'||mode==='spike')?'hidden':'';
+    var tabVisible=(selectedTab==='All'||card.group===selectedTab);
+    card.root.style.display=tabVisible?'':'none';
   });
 }
 
@@ -169,16 +177,42 @@ function setMode(next){
   applyMode();
 }
 
-function keyOf(c){return c.target+'|'+c.name+'|'+c.probe;}
+function setTab(next){
+  selectedTab=next;
+  localStorage.setItem('vp-tab',next);
+  var el=document.getElementById('tabs');
+  Array.from(el.querySelectorAll('button')).forEach(function(b){b.className=(b.textContent===next?'active':'');});
+  applyMode();
+}
+
+function renderTabs(groups){
+  var el=document.getElementById('tabs');
+  el.textContent='';
+  var all=document.createElement('button');
+  all.textContent='All';
+  all.className=(selectedTab==='All'?'active':'');
+  all.onclick=function(){setTab('All');};
+  el.appendChild(all);
+  groups.forEach(function(g){
+    var b=document.createElement('button');
+    b.textContent=g;
+    b.className=(selectedTab===g?'active':'');
+    b.onclick=function(){setTab(g);};
+    el.appendChild(b);
+  });
+}
+
+function keyOf(c){return (c.group||'')+'|'+c.target+'|'+c.name+'|'+c.probe;}
 
 function makeCard(c){
   const root=document.createElement('div');root.className='card';
   const title=document.createElement('div');title.className='title';root.appendChild(title);
   const meta=document.createElement('div');meta.className='meta';root.appendChild(meta);
   const heat=document.createElement('canvas');heat.width=420;heat.height=160;root.appendChild(heat);
-  const line=document.createElement('canvas');line.width=420;line.height=120;root.appendChild(line);
+  const spike=document.createElement('canvas');spike.width=420;spike.height=120;root.appendChild(spike);
+  const bars=document.createElement('canvas');bars.width=420;bars.height=120;root.appendChild(bars);
   const legend=document.createElement('div');legend.className='legend';root.appendChild(legend);
-  const card={key:keyOf(c),root:root,title:title,meta:meta,heat:heat,line:line,legend:legend};
+  const card={key:keyOf(c),group:c.group||'',root:root,title:title,meta:meta,heat:heat,spike:spike,bars:bars,legend:legend};
   cards.set(card.key,card);
   return card;
 }
@@ -222,6 +256,28 @@ function drawLine(canvas,c){
   ctx.stroke();
 }
 
+function drawBars(canvas,c){
+  const ctx=canvas.getContext('2d');
+  const w=canvas.width,h=canvas.height;
+  ctx.fillStyle='#0f172a';ctx.fillRect(0,0,w,h);
+  const samples=c.samples.slice(-120);
+  if(samples.length===0){return;}
+  let max=0;
+  samples.forEach(function(s){if(s[0]!==null&&s[0]>max){max=s[0];}});
+  if(max<=0){max=1;}
+  const pad=6;const cw=w-2*pad;const ch=h-2*pad;
+  ctx.strokeStyle='#334155';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(pad,pad+ch+0.5);ctx.lineTo(pad+cw,pad+ch+0.5);ctx.stroke();
+  const step=cw/samples.length;
+  const barWidth=Math.max(1,step-1);
+  samples.forEach(function(s,i){
+    const x=pad+i*step;
+    const height=s[0]===null?ch:Math.max(1,(s[0]/max)*ch);
+    ctx.fillStyle=c.palette[s[1]]||'#ff0000';
+    ctx.fillRect(x,pad+ch-height,barWidth,height);
+  });
+}
+
 function fillLegend(el,c){
   if(el.childElementCount===c.legend.length){return;}
   el.textContent='';
@@ -245,6 +301,9 @@ async function refresh(){
       root.textContent='No charts yet. Start monitoring in the app.';
       return;
     }
+    const groups=[...new Set(data.map(function(c){return c.group;}).filter(Boolean))];
+    if(groups.indexOf(selectedTab)===-1 && selectedTab!=='All'){selectedTab='All';localStorage.setItem('vp-tab','All');}
+    renderTabs(groups);
     const keys=data.map(keyOf).join(';');
     if(keys!==signature){
       signature=keys;cards.clear();root.textContent='';
@@ -256,7 +315,8 @@ async function refresh(){
       card.meta.textContent=(c.group?c.group+' - ':'')+c.target+' - '+c.probe+' - '+c.samples.length+' samples';
       fillLegend(card.legend,c);
       drawHeat(card.heat,c);
-      drawLine(card.line,c);
+      drawLine(card.spike,c);
+      drawBars(card.bars,c);
     });
     applyMode();
   }catch(e){
@@ -265,7 +325,8 @@ async function refresh(){
 }
 
 document.getElementById('bHeat').onclick=function(){setMode('heat');};
-document.getElementById('bLine').onclick=function(){setMode('line');};
+document.getElementById('bSpike').onclick=function(){setMode('spike');};
+document.getElementById('bBars').onclick=function(){setMode('bars');};
 document.getElementById('bBoth').onclick=function(){setMode('both');};
 refresh();setInterval(refresh,2000);
 </script></body></html>";

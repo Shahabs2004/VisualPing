@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -6,6 +7,7 @@ using System.IO;
 using System.Net.NetworkInformation;
 using System.Text;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
 using VisualPing;
 using VisualPing.Controls;
@@ -21,11 +23,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public static IReadOnlyList<int> Intervals { get; } = new[] { 1000, 2000, 5000, 10000, 20000, 60000 };
     public static IReadOnlyList<int> Timeouts { get; } = new[] { 25, 50, 100, 200, 500, 1000, 2000, 5000 };
     public static IReadOnlyList<int> PixelSizes { get; } = new[] { 3, 4, 6, 8, 12 };
+    public static IReadOnlyList<string> FontFamilies { get; } = System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
+    public static IReadOnlyList<double> TitleFontSizes { get; } = new[] { 9d, 10d, 11d, 12d, 13d, 14d, 16d, 18d, 20d };
+    public static IReadOnlyList<HorizontalAlignment> TitleAlignments { get; } = new[] { HorizontalAlignment.Left, HorizontalAlignment.Right };
     public static IReadOnlyList<ProbeKind> Probes { get; } = Enum.GetValues<ProbeKind>();
     public static IReadOnlyList<HttpsColorMetric> HttpsMetrics { get; } = Enum.GetValues<HttpsColorMetric>();
     public static IReadOnlyList<ColourScale> ColourScales { get; } = Enum.GetValues<ColourScale>();
     public static IReadOnlyList<ChartLayoutMode> LayoutModes { get; } = Enum.GetValues<ChartLayoutMode>();
     public static IReadOnlyList<ChartSortMode> SortModes { get; } = Enum.GetValues<ChartSortMode>();
+    public static IReadOnlyList<TabPlacement> TabPlacements { get; } = Enum.GetValues<TabPlacement>();
+    public static IReadOnlyList<int> TabLoopIntervals { get; } = new[] { 5, 10, 15, 20, 30, 60 };
 
     private readonly IProbeMonitorService _probeMonitor;
     private readonly IProbeTransport _transport;
@@ -37,6 +44,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly HttpMetricsServer _metricsServer = new();
     private bool _disposed;
     private bool _syncingProbe;
+    private readonly DispatcherTimer _tabLoopTimer = new();
 
     private readonly ObservableCollection<ProbeChart> _noCharts = new();
     private ProbeChart? _primaryChart;
@@ -44,6 +52,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private ProbeGroup _selectedGroup = null!;
 
     public ObservableCollection<ProbeGroup> Groups { get; } = new();
+
+    // Exposed for the SQL import window.
+    public IProbeTransport Transport => _transport;
+    public ILoggerFactory LoggerFactory => _loggerFactory;
 
     /// <summary>The charts of the selected tab.</summary>
     public ObservableCollection<ProbeChart> Charts => _selectedGroup?.Charts ?? _noCharts;
@@ -74,12 +86,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _timeoutMilliseconds = 1000;
     [ObservableProperty] private bool _autoStart;
     [ObservableProperty] private bool _showGrid = true;
+    [ObservableProperty] private bool _showHeatmapCharts = true;
     [ObservableProperty] private bool _showSpikeCharts;
+    [ObservableProperty] private bool _showBarCharts;
     [ObservableProperty] private bool _enableHttpEndpoint;
     [ObservableProperty] private int _httpEndpointPort = 9090;
     [ObservableProperty] private int _pixelSize = 4;
+    [ObservableProperty] private string _titleFontFamily = "Segoe UI";
+    [ObservableProperty] private double _titleFontSize = 11;
+    [ObservableProperty] private bool _titleFontBold = true;
+    [ObservableProperty] private bool _titleRightToLeft;
+    [ObservableProperty] private HorizontalAlignment _titleAlignment = HorizontalAlignment.Left;
+
+    [ObservableProperty] private string _sqlImportServer = "localhost";
+    [ObservableProperty] private string _sqlImportDatabase = string.Empty;
+    [ObservableProperty] private int _sqlImportAuthMode;
+    [ObservableProperty] private string _sqlImportUserName = string.Empty;
+    [ObservableProperty] private string _sqlImportPassword = string.Empty;
+    [ObservableProperty] private bool _sqlImportTrustServerCertificate = true;
+    [ObservableProperty] private string _sqlImportQuery = string.Empty;
     [ObservableProperty] private int _latencyThresholdMilliseconds;
     [ObservableProperty] private bool _alwaysOnTop;
+    [ObservableProperty] private TabPlacement _tabPlacement = TabPlacement.Top;
+    [ObservableProperty] private bool _showTabsInFullScreen = true;
+    [ObservableProperty] private bool _tabLoopEnabled;
+    [ObservableProperty] private int _tabLoopSeconds = 10;
     [ObservableProperty] private bool _isPureDisplay;
     [ObservableProperty] private int _historyCapacity = 50000;
     [ObservableProperty] private string _historyCapacityText = "50000";
@@ -138,10 +169,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         initialGroup.Charts.CollectionChanged += OnSelectedGroupChartsChanged;
         Groups.Add(initialGroup);
 
-        var primaryChart = new ProbeChart(_probeMonitor, "127.0.0.1", SelectedProbe)
-        {
-            IsRemovable = false
-        };
+        var primaryChart = new ProbeChart(_probeMonitor, "127.0.0.1", SelectedProbe);
         primaryChart.Address = "127.0.0.1";
         primaryChart.TcpHost = "127.0.0.1";
         primaryChart.TcpPort = 80;
@@ -159,11 +187,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_disposed) return;
             primaryChart.IsRunning = primaryChart.Monitor.IsRunning;
         });
+        _tabLoopTimer.Tick += (_, _) => AdvanceTab();
+        UpdateTabLoopTimer();
         UpdateLegend();
         UpdateStatistics();
     }
 
     public IProbeHistory History => _probeMonitor.History;
+
+    partial void OnTabLoopEnabledChanged(bool value) => UpdateTabLoopTimer();
+
+    partial void OnTabLoopSecondsChanged(int value) => UpdateTabLoopTimer();
+
+    /// <summary>Starts or stops the tab loop. The loop needs two tabs or more.</summary>
+    private void UpdateTabLoopTimer()
+    {
+        _tabLoopTimer.Stop();
+        _tabLoopTimer.Interval = TimeSpan.FromSeconds(TabLoopSeconds is >= 3 and <= 600 ? TabLoopSeconds : 10);
+        if (TabLoopEnabled)
+            _tabLoopTimer.Start();
+    }
+
+    private void AdvanceTab()
+    {
+        if (Groups.Count < 2)
+            return;
+
+        var index = Groups.IndexOf(SelectedGroup);
+        SelectedGroup = Groups[(index + 1) % Groups.Count];
+    }
 
     private ProbeChart? PrimaryChart => _primaryChart;
 
@@ -357,11 +409,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var sb = new StringBuilder();
         sb.AppendLine("# HELP visualping_samples Total samples in memory.");
         sb.AppendLine("# TYPE visualping_samples gauge");
-        for (var i = 0; i < Charts.Count; i++)
+        var chartIndex = 0;
+        foreach (var group in Groups)
         {
-            var chart = Charts[i];
+            for (var i = 0; i < group.Charts.Count; i++)
+            {
+            var chart = group.Charts[i];
             var stats = chart.History.GetStatistics();
-            var labels = $"chart=\"{i + 1}\",group=\"{Escape(SelectedGroup.Name)}\",target=\"{Escape(chart.Target)}\",probe=\"{chart.SelectedProbe}\"";
+            var labels = $"chart=\"{++chartIndex}\",group=\"{Escape(group.Name)}\",target=\"{Escape(chart.Target)}\",probe=\"{chart.SelectedProbe}\"";
             sb.AppendLine($"visualping_samples{{{labels}}} {stats.Count}");
             sb.AppendLine($"visualping_success{{{labels}}} {stats.SuccessfulCount}");
             sb.AppendLine($"visualping_failures{{{labels}}} {stats.FailedCount}");
@@ -375,6 +430,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     latestLatency = sample.LatencyMilliseconds.Value;
             }
             sb.AppendLine($"visualping_latest_latency_ms{{{labels}}} {latestLatency.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            }
         }
         return sb.ToString();
     }
@@ -383,19 +439,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private string BuildChartsJsonCore()
     {
-        var series = new List<ChartSeries>(Charts.Count);
-        foreach (var chart in Charts)
+        var series = new List<ChartSeries>();
+        foreach (var group in Groups)
         {
-            series.Add(new ChartSeries(
-                chart.DisplayName,
-                SelectedGroup.Name,
-                chart.Target,
-                chart.SelectedProbe,
-                chart.History.GetLatest(ChartsJsonBuilder.MaximumSamples),
-                SelectedHttpsMetric,
-                TimeoutMilliseconds,
-                IntervalMilliseconds,
-                SelectedColourScale));
+            foreach (var chart in group.Charts)
+            {
+                series.Add(new ChartSeries(
+                    chart.DisplayName,
+                    group.Name,
+                    chart.Target,
+                    chart.SelectedProbe,
+                    chart.History.GetLatest(ChartsJsonBuilder.MaximumSamples),
+                    group.SelectedHttpsMetric,
+                    TimeoutMilliseconds,
+                    IntervalMilliseconds,
+                    group.SelectedColourScale));
+            }
         }
 
         return ChartsJsonBuilder.Build(series);
@@ -419,9 +478,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task StartChartAsync(ProbeChart? chart)
+    public async Task StartChartAsync(ProbeChart? chart)
     {
-        if (chart is null || chart.Monitor.IsRunning)
+        if (chart is null || chart.IsDisposed || chart.Monitor.IsRunning)
             return;
 
         var request = chart.BuildRequest(TimeoutMilliseconds, IntervalMilliseconds);
@@ -456,7 +515,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task StopChartAsync(ProbeChart? chart)
     {
-        if (chart is null)
+        if (chart is null || chart.IsDisposed)
             return;
 
         try
@@ -474,7 +533,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ClearChart(ProbeChart? chart)
     {
-        if (chart is null)
+        if (chart is null || chart.IsDisposed)
             return;
 
         chart.Monitor.History.Clear();
@@ -668,11 +727,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             HistoryCapacity = HistoryCapacity,
             AutoStart = AutoStart,
             ShowGrid = ShowGrid,
+            ShowHeatmapCharts = ShowHeatmapCharts,
             ShowSpikeCharts = ShowSpikeCharts,
+            ShowBarCharts = ShowBarCharts,
+            TabLoopEnabled = TabLoopEnabled,
+            TabLoopSeconds = TabLoopSeconds,
             EnableHttpEndpoint = EnableHttpEndpoint,
             HttpEndpointPort = HttpEndpointPort,
             AlwaysOnTop = AlwaysOnTop,
+            TabPlacement = TabPlacement,
+            ShowTabsInFullScreen = ShowTabsInFullScreen,
             PixelSize = PixelSize,
+            TitleFontFamily = TitleFontFamily,
+            TitleFontSize = TitleFontSize,
+            TitleFontBold = TitleFontBold,
+            TitleRightToLeft = TitleRightToLeft,
+            TitleAlignment = TitleAlignment,
+            SqlServer = SqlImportServer,
+            SqlDatabase = SqlImportDatabase,
+            SqlAuthMode = SqlImportAuthMode,
+            SqlUserName = SqlImportUserName,
+            SqlPassword = SqlImportPassword,
+            SqlTrustServerCertificate = SqlImportTrustServerCertificate,
+            SqlQuery = SqlImportQuery,
             LatencyThresholdMilliseconds = LatencyThresholdMilliseconds,
             LastProbe = primary?.SelectedProbe ?? SelectedProbe,
             HttpsColorMetric = SelectedHttpsMetric,
@@ -721,11 +798,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             TimeoutMilliseconds = Timeouts.Contains(settings.TimeoutMilliseconds) ? settings.TimeoutMilliseconds : 1000;
             AutoStart = settings.AutoStart;
             ShowGrid = settings.ShowGrid;
+            ShowHeatmapCharts = settings.ShowHeatmapCharts;
             ShowSpikeCharts = settings.ShowSpikeCharts;
+            ShowBarCharts = settings.ShowBarCharts;
+            TabLoopEnabled = settings.TabLoopEnabled;
+            TabLoopSeconds = settings.TabLoopSeconds is >= 3 and <= 600 ? settings.TabLoopSeconds : 10;
             EnableHttpEndpoint = settings.EnableHttpEndpoint;
             HttpEndpointPort = settings.HttpEndpointPort is >= 1 and <= 65535 ? settings.HttpEndpointPort : 9090;
             AlwaysOnTop = settings.AlwaysOnTop;
+            TabPlacement = Enum.IsDefined(settings.TabPlacement) ? settings.TabPlacement : TabPlacement.Top;
+            ShowTabsInFullScreen = settings.ShowTabsInFullScreen;
             PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4;
+            TitleFontFamily = string.IsNullOrWhiteSpace(settings.TitleFontFamily) ? "Segoe UI" : settings.TitleFontFamily;
+            TitleFontSize = settings.TitleFontSize is >= 6 and <= 40 ? settings.TitleFontSize : 11;
+            TitleFontBold = settings.TitleFontBold;
+            TitleRightToLeft = settings.TitleRightToLeft;
+            TitleAlignment = settings.TitleAlignment;
+            SqlImportServer = string.IsNullOrWhiteSpace(settings.SqlServer) ? "localhost" : settings.SqlServer;
+            SqlImportDatabase = settings.SqlDatabase ?? string.Empty;
+            SqlImportAuthMode = Math.Clamp(settings.SqlAuthMode, 0, 1);
+            SqlImportUserName = settings.SqlUserName ?? string.Empty;
+            SqlImportPassword = settings.SqlPassword ?? string.Empty;
+            SqlImportTrustServerCertificate = settings.SqlTrustServerCertificate;
+            SqlImportQuery = string.IsNullOrWhiteSpace(settings.SqlQuery) ? string.Empty : settings.SqlQuery;
             LatencyThresholdMilliseconds = settings.LatencyThresholdMilliseconds is >= 0 and <= 10000 ? settings.LatencyThresholdMilliseconds : 0;
             SelectedHttpsMetric = settings.HttpsColorMetric;
             SelectedColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default;
@@ -760,8 +855,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         ? groupSetting.ColourHex
                         : ProbeGroup.Colours[groupIndex % ProbeGroup.Colours.Count],
                     PixelSize = groupSetting.PixelSize is >= 3 and <= 12 ? groupSetting.PixelSize : 4,
+                    TitleFontFamily = string.IsNullOrWhiteSpace(groupSetting.TitleFontFamily) ? "Segoe UI" : groupSetting.TitleFontFamily,
+                    TitleFontSize = groupSetting.TitleFontSize is >= 6 and <= 40 ? groupSetting.TitleFontSize : 11,
+                    TitleFontBold = groupSetting.TitleFontBold,
+                    TitleRightToLeft = groupSetting.TitleRightToLeft,
+                    TitleAlignment = groupSetting.TitleAlignment,
                     ShowGrid = groupSetting.ShowGrid,
+                    ShowHeatmapCharts = groupSetting.ShowHeatmapCharts,
                     ShowSpikeCharts = groupSetting.ShowSpikeCharts,
+                    ShowBarCharts = groupSetting.ShowBarCharts,
                     SelectedColourScale = Enum.IsDefined(groupSetting.ColourScale) ? groupSetting.ColourScale : ColourScale.Default,
                     SelectedHttpsMetric = Enum.IsDefined(groupSetting.HttpsColourMetric) ? groupSetting.HttpsColourMetric : HttpsColorMetric.Total,
                     ChartLayoutMode = Enum.IsDefined(groupSetting.ChartLayoutMode) ? groupSetting.ChartLayoutMode : ChartLayoutMode.Auto,
@@ -815,6 +917,55 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void Exit() => _applicationService.Shutdown();
+
+    [RelayCommand]
+    private void OpenSqlImport()
+    {
+        var window = new SqlImportWindow(this)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        window.ShowDialog();
+    }
+
+    public async Task SaveSqlImportSettingsAsync()
+    {
+        try
+        {
+            var settings = await _settingsService.LoadAsync() ?? new PingSettings();
+            settings.SqlServer = SqlImportServer;
+            settings.SqlDatabase = SqlImportDatabase;
+            settings.SqlAuthMode = SqlImportAuthMode;
+            settings.SqlUserName = SqlImportUserName;
+            settings.SqlPassword = SqlImportPassword;
+            settings.SqlTrustServerCertificate = SqlImportTrustServerCertificate;
+            settings.SqlQuery = SqlImportQuery;
+            await _settingsService.SaveAsync(settings);
+        }
+        catch
+        {
+            // Best effort: connection settings are not critical.
+        }
+    }
+
+    private SettingsWindow? _settingsWindow;
+    [RelayCommand]
+    private void OpenSettings()
+    {
+        if (_settingsWindow is null || !_settingsWindow.IsVisible)
+        {
+            _settingsWindow = new SettingsWindow(this)
+            {
+                Owner = System.Windows.Application.Current.MainWindow
+            };
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Show();
+        }
+        else
+        {
+            _settingsWindow.Activate();
+        }
+    }
 
     [RelayCommand]
     private async Task ImportAddressesAsync()
@@ -1045,12 +1196,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task RemoveProbeAsync(ProbeChart? chart)
     {
-        if (chart is null || chart == PrimaryChart)
+        if (chart is null || chart.IsDisposed)
             return;
 
-        await chart.Monitor.StopAsync();
-        Charts.Remove(chart);
+        var charts = SelectedGroup?.Charts;
+        if (charts is null || !charts.Contains(chart))
+            return;
+
+        if (ReferenceEquals(chart, PrimaryChart))
+        {
+            chart.PropertyChanged -= PrimaryChart_PropertyChanged;
+            _primaryChart = null;
+        }
+
+        try
+        {
+            await chart.Monitor.StopAsync();
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Unable to stop probe monitoring.");
+        }
+
+        charts.Remove(chart);
         chart.Dispose();
+        UpdateChartRunningState();
     }
 
     private void OnSelectedGroupChanged(ProbeGroup group)
@@ -1061,8 +1231,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             PixelSize = group.PixelSize;
+            TitleFontFamily = group.TitleFontFamily;
+            TitleFontSize = group.TitleFontSize;
+            TitleFontBold = group.TitleFontBold;
+            TitleRightToLeft = group.TitleRightToLeft;
+            TitleAlignment = group.TitleAlignment;
             ShowGrid = group.ShowGrid;
+            ShowHeatmapCharts = group.ShowHeatmapCharts;
             ShowSpikeCharts = group.ShowSpikeCharts;
+            ShowBarCharts = group.ShowBarCharts;
             SelectedColourScale = group.SelectedColourScale;
             SelectedHttpsMetric = group.SelectedHttpsMetric;
             ChartLayoutMode = group.ChartLayoutMode;
@@ -1089,8 +1266,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void CopyDisplaySettingsToGroup(ProbeGroup group)
     {
         group.PixelSize = PixelSize;
+        group.TitleFontFamily = TitleFontFamily;
+        group.TitleFontSize = TitleFontSize;
+        group.TitleFontBold = TitleFontBold;
+        group.TitleRightToLeft = TitleRightToLeft;
+        group.TitleAlignment = TitleAlignment;
         group.ShowGrid = ShowGrid;
+        group.ShowHeatmapCharts = ShowHeatmapCharts;
         group.ShowSpikeCharts = ShowSpikeCharts;
+        group.ShowBarCharts = ShowBarCharts;
         group.SelectedColourScale = SelectedColourScale;
         group.SelectedHttpsMetric = SelectedHttpsMetric;
         group.ChartLayoutMode = ChartLayoutMode;
@@ -1130,8 +1314,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Name = string.IsNullOrWhiteSpace(group.Name) ? "Tab copy" : $"{group.Name} copy",
             ColourHex = group.ColourHex,
             PixelSize = group.PixelSize,
+            TitleFontFamily = group.TitleFontFamily,
+            TitleFontSize = group.TitleFontSize,
+            TitleFontBold = group.TitleFontBold,
+            TitleRightToLeft = group.TitleRightToLeft,
+            TitleAlignment = group.TitleAlignment,
             ShowGrid = group.ShowGrid,
+            ShowHeatmapCharts = group.ShowHeatmapCharts,
             ShowSpikeCharts = group.ShowSpikeCharts,
+            ShowBarCharts = group.ShowBarCharts,
             SelectedColourScale = group.SelectedColourScale,
             SelectedHttpsMetric = group.SelectedHttpsMetric,
             ChartLayoutMode = group.ChartLayoutMode,
@@ -1165,18 +1356,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (group is null)
             return;
 
-        if (Groups.Count <= 1)
-        {
-            StatusMessage = "Keep at least one tab.";
-            HasStatusError = true;
-            return;
-        }
-
         if (PrimaryChart is { } primary && group.Charts.Contains(primary))
         {
-            StatusMessage = "The tab with the main chart cannot be closed.";
-            HasStatusError = true;
-            return;
+            primary.PropertyChanged -= PrimaryChart_PropertyChanged;
+            _primaryChart = null;
         }
 
         if (ReferenceEquals(group, SelectedGroup))
@@ -1197,7 +1380,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         group.Charts.Clear();
-        Groups.Remove(group);
+
+        if (Groups.Count <= 1)
+        {
+            // Closing the last tab: keep it, but empty it and give it a fresh name and colour.
+            group.Name = "Tab 1";
+            group.ColourHex = ProbeGroup.Colours[0];
+            group.IsEditing = false;
+        }
+        else
+        {
+            Groups.Remove(group);
+        }
+
         UpdateChartRunningState();
         StatusMessage = "Tab closed.";
         HasStatusError = false;
@@ -1248,8 +1443,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Name = "Tab 1",
         ColourHex = ProbeGroup.Colours[0],
         PixelSize = settings.PixelSize is >= 3 and <= 12 ? settings.PixelSize : 4,
+        TitleFontFamily = string.IsNullOrWhiteSpace(settings.TitleFontFamily) ? "Segoe UI" : settings.TitleFontFamily,
+        TitleFontSize = settings.TitleFontSize is >= 6 and <= 40 ? settings.TitleFontSize : 11,
+        TitleFontBold = settings.TitleFontBold,
         ShowGrid = settings.ShowGrid,
+        ShowHeatmapCharts = settings.ShowHeatmapCharts,
         ShowSpikeCharts = settings.ShowSpikeCharts,
+        ShowBarCharts = settings.ShowBarCharts,
         ColourScale = Enum.IsDefined(settings.ColourScale) ? settings.ColourScale : ColourScale.Default,
         HttpsColourMetric = settings.HttpsColorMetric,
         ProbeKind = settings.LastProbe,
@@ -1279,8 +1479,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Name = group.Name,
         ColourHex = group.ColourHex,
         PixelSize = group.PixelSize,
+        TitleFontFamily = group.TitleFontFamily,
+        TitleFontSize = group.TitleFontSize,
+        TitleFontBold = group.TitleFontBold,
+        TitleRightToLeft = group.TitleRightToLeft,
+        TitleAlignment = group.TitleAlignment,
         ShowGrid = group.ShowGrid,
+        ShowHeatmapCharts = group.ShowHeatmapCharts,
         ShowSpikeCharts = group.ShowSpikeCharts,
+        ShowBarCharts = group.ShowBarCharts,
         ColourScale = group.SelectedColourScale,
         HttpsColourMetric = group.SelectedHttpsMetric,
         ChartLayoutMode = group.ChartLayoutMode,
@@ -1308,7 +1515,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenChartSettings(ProbeChart? chart)
     {
-        if (chart is null)
+        if (chart is null || chart.IsDisposed)
             return;
 
         var window = new ProbeSettingsWindow
@@ -1318,6 +1525,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         window.ShowDialog();
     }
+
+    public void WireChartPublic(ProbeChart chart) => WireChart(chart);
 
     private void WireChart(ProbeChart chart)
     {
@@ -1561,6 +1770,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
 
         _disposed = true;
+        _tabLoopTimer.Stop();
         _metricsServer.Dispose();
         _probeMonitor.SampleReceived -= OnSampleReceived;
         _probeMonitor.StateChanged -= OnStateChanged;

@@ -1,4 +1,6 @@
-﻿using System.ComponentModel;
+﻿using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -16,6 +18,9 @@ public partial class MainWindow : Window
     private readonly MainWindowViewModel _viewModel;
     private Point _dragStart;
     private bool _isDragCandidate;
+    private ProbeChart? _popupChart;
+    private FrameworkElement? _popupTarget;
+    private ObservableCollection<ProbeChart>? _watchedCharts;
 
     public MainWindow(MainWindowViewModel viewModel)
     {
@@ -27,6 +32,7 @@ public partial class MainWindow : Window
         graphHost.MouseLeftButtonDown += PingGraph_MouseLeftButtonDown;
         graphHost.MouseMove += PingGraph_MouseMove;
         graphHost.MouseLeftButtonUp += PingGraph_MouseLeftButtonUp;
+        WatchSelectedCharts();
         UpdateLayout(Width);
         UpdateTitle();
     }
@@ -39,6 +45,15 @@ public partial class MainWindow : Window
     private void Window_SizeChanged(object sender, SizeChangedEventArgs eventArguments)
     {
         UpdateLayout(eventArguments.NewSize.Width);
+        RepositionChartPopup();
+    }
+
+    private void RepositionChartPopup()
+    {
+        if (chartPopup.Visibility != Visibility.Visible)
+            return;
+
+        Dispatcher.BeginInvoke(new Action(PositionChartPopup), DispatcherPriority.Loaded);
     }
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs eventArguments)
@@ -55,6 +70,17 @@ public partial class MainWindow : Window
             UpdateChartsPanel(_viewModel.ChartLayoutMode);
             UpdateLayout(Width);
         }
+        if (eventArguments.PropertyName == nameof(MainWindowViewModel.TabPlacement) ||
+            eventArguments.PropertyName == nameof(MainWindowViewModel.ShowTabsInFullScreen))
+        {
+            UpdateLayout(Width);
+        }
+        if (eventArguments.PropertyName == nameof(MainWindowViewModel.Charts))
+        {
+            WatchSelectedCharts();
+            if (_popupChart is not null && !_viewModel.Charts.Contains(_popupChart))
+                CloseChartPopup();
+        }
         UpdateTitle();
     }
 
@@ -67,6 +93,11 @@ public partial class MainWindow : Window
 
     private void PingGraph_MouseLeftButtonDown(object sender, MouseButtonEventArgs eventArguments)
     {
+        // Clicks inside the detail card must not resize the window or drag it.
+        if (chartPopup.Visibility == Visibility.Visible &&
+            IsDescendantOf(eventArguments.OriginalSource as DependencyObject, chartPopup))
+            return;
+
         if (eventArguments.ClickCount == 2)
         {
             _viewModel.TogglePureDisplayCommand.Execute(null);
@@ -156,78 +187,181 @@ public partial class MainWindow : Window
     {
         var isPureDisplay = _viewModel.IsPureDisplay;
         var isCompact = width < 900;
-        var chromeVisibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
 
         MinWidth = isPureDisplay ? 200 : 420;
         MinHeight = isPureDisplay ? 160 : 520;
-        headerBorder.Visibility = chromeVisibility;
-        tabBar.Visibility = chromeVisibility;
+        headerBorder.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
         windowLayout.RowDefinitions[0].Height = isPureDisplay ? new GridLength(0) : GridLength.Auto;
-        windowLayout.RowDefinitions[1].Height = isPureDisplay ? new GridLength(0) : GridLength.Auto;
         windowLayout.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
         windowLayout.RowDefinitions[3].Height = new GridLength(0);
         windowLayout.RowDefinitions[4].Height = new GridLength(0);
+        UpdateTabBar();
 
         var isTiled = _viewModel.ChartLayoutMode == VisualPing.ViewModels.ChartLayoutMode.Tiled;
         contentScroll.VerticalScrollBarVisibility = !isPureDisplay && (isCompact || isTiled)
             ? ScrollBarVisibility.Auto
             : ScrollBarVisibility.Disabled;
         contentGrid.Margin = isPureDisplay ? new Thickness(0) : new Thickness(20);
-        contentGrid.ColumnDefinitions[1].Width = !isPureDisplay && !isCompact ? new GridLength(240) : new GridLength(0);
         contentGrid.RowDefinitions[0].Height = !isPureDisplay && isCompact
             ? GridLength.Auto
             : new GridLength(1, GridUnitType.Star);
         contentGrid.RowDefinitions[1].Height = !isPureDisplay && isCompact ? GridLength.Auto : new GridLength(0);
 
         Grid.SetColumn(graphHost, 0);
-        Grid.SetColumnSpan(graphHost, isPureDisplay || isCompact ? 2 : 1);
+        Grid.SetColumnSpan(graphHost, 1);
         graphHost.Height = !isPureDisplay && isCompact ? 260 : double.NaN;
         graphHost.MinHeight = isPureDisplay ? 0 : 160;
         graphHost.Margin = isPureDisplay ? new Thickness(0) : new Thickness(0, 0, 10, 0);
         graphHost.BorderThickness = isPureDisplay ? new Thickness(0) : new Thickness(1);
         graphHost.CornerRadius = new CornerRadius(isPureDisplay ? 0 : 10);
 
-        sideScroll.Visibility = isPureDisplay ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetRow(sideScroll, !isPureDisplay && isCompact ? 1 : 0);
-        Grid.SetColumn(sideScroll, !isPureDisplay && isCompact ? 0 : 1);
-        Grid.SetColumnSpan(sideScroll, !isPureDisplay && isCompact ? 2 : 1);
-        sideScroll.Margin = !isPureDisplay && isCompact ? new Thickness(0, 12, 0, 0) : new Thickness(0);
-
         graphHost.Cursor = isPureDisplay ? Cursors.SizeAll : Cursors.Arrow;
+    }
+
+    private void UpdateTabBar()
+    {
+        var placement = _viewModel.TabPlacement;
+        var show = !_viewModel.IsPureDisplay || _viewModel.ShowTabsInFullScreen;
+        tabBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+
+        tabsControl.TabStripPlacement = placement switch
+        {
+            TabPlacement.Left => Dock.Left,
+            TabPlacement.Right => Dock.Right,
+            _ => Dock.Top
+        };
+
+        var isTop = placement == TabPlacement.Top;
+        tabActions.Orientation = isTop ? Orientation.Horizontal : Orientation.Vertical;
+        DockPanel.SetDock(tabActions, isTop ? Dock.Right : Dock.Bottom);
+        tabActions.Margin = isTop ? new Thickness(0) : new Thickness(0, 8, 0, 0);
+
+        leftTabColumn.Width = new GridLength(0);
+        rightTabColumn.Width = new GridLength(0);
+        Grid.SetRow(tabBar, 1);
+        Grid.SetRowSpan(tabBar, 1);
+        Grid.SetColumn(tabBar, 0);
+        Grid.SetColumnSpan(tabBar, 3);
+        windowLayout.RowDefinitions[1].Height = GridLength.Auto;
+        tabBar.Width = double.NaN;
+
+        if (isTop)
+            return;
+
+        // Side panel: the tab bar sits beside the charts, under the header.
+        Grid.SetColumnSpan(tabBar, 1);
+        Grid.SetRowSpan(tabBar, 2);
+        windowLayout.RowDefinitions[1].Height = new GridLength(0);
+        tabBar.Width = 220;
+
+        if (placement == TabPlacement.Left)
+        {
+            Grid.SetColumn(tabBar, 0);
+            leftTabColumn.Width = GridLength.Auto;
+        }
+        else
+        {
+            Grid.SetColumn(tabBar, 2);
+            rightTabColumn.Width = GridLength.Auto;
+        }
     }
 
     private void ChartHeatmap_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2)
         {
+            CloseChartPopup();
             _viewModel.TogglePureDisplayCommand.Execute(null);
             e.Handled = true;
             return;
         }
 
-        var heatmap = (FrameworkElement)sender;
-        chartPopup.PlacementTarget = heatmap;
-        chartPopup.IsOpen = true;
+        var target = (FrameworkElement)sender;
+        if (!ReferenceEquals(target, _popupTarget))
+            CloseChartPopup();
+
+        _popupTarget = target;
+        _popupChart = target.DataContext as ProbeChart;
+        chartPopup.DataContext = _popupChart;
+        chartPopupScroll.MaxHeight = Math.Max(120, graphHost.ActualHeight - 20);
+        chartPopup.Visibility = Visibility.Visible;
+        chartPopup.UpdateLayout();
+        PositionChartPopup();
         e.Handled = true;
+    }
+
+    /// <summary>Places the detail card inside the graph area, next to the clicked tile.</summary>
+    private void PositionChartPopup()
+    {
+        if (chartPopup.Visibility != Visibility.Visible || _popupTarget is null)
+            return;
+
+        var areaWidth = graphHost.ActualWidth;
+        var areaHeight = graphHost.ActualHeight;
+        if (areaWidth <= 0 || areaHeight <= 0)
+            return;
+
+        chartPopupScroll.MaxHeight = Math.Max(120, areaHeight - 20);
+        chartPopup.Measure(new Size(areaWidth, areaHeight));
+
+        var popupWidth = chartPopup.ActualWidth > 0 ? chartPopup.ActualWidth : chartPopup.DesiredSize.Width;
+        var popupHeight = chartPopup.ActualHeight > 0 ? chartPopup.ActualHeight : chartPopup.DesiredSize.Height;
+
+        const double gap = 6;
+        var tileTop = _popupTarget.TranslatePoint(new Point(0, 0), graphHost);
+        var tileBottom = _popupTarget.TranslatePoint(new Point(0, _popupTarget.ActualHeight), graphHost);
+
+        var left = tileTop.X + 4;
+        var top = tileBottom.Y + gap;
+        if (top + popupHeight > areaHeight - gap)
+            top = tileTop.Y - popupHeight - gap;
+
+        // Keep the whole card inside the graph area.
+        left = Math.Max(gap, Math.Min(left, areaWidth - popupWidth - gap));
+        top = Math.Max(gap, Math.Min(top, areaHeight - popupHeight - gap));
+
+        chartPopup.Margin = new Thickness(left, top, 0, 0);
+    }
+
+    private void CloseChartPopup()
+    {
+        chartPopup.Visibility = Visibility.Collapsed;
+        chartPopup.DataContext = null;
+        _popupChart = null;
+        _popupTarget = null;
+    }
+
+    private void WatchSelectedCharts()
+    {
+        if (_watchedCharts is not null)
+            ((INotifyCollectionChanged)_watchedCharts).CollectionChanged -= SelectedCharts_CollectionChanged;
+
+        _watchedCharts = _viewModel.Charts;
+        if (_watchedCharts is not null)
+            ((INotifyCollectionChanged)_watchedCharts).CollectionChanged += SelectedCharts_CollectionChanged;
+    }
+
+    private void SelectedCharts_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_popupChart is not null && !_viewModel.Charts.Contains(_popupChart))
+            CloseChartPopup();
     }
 
     private void Window_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (!chartPopup.IsOpen)
+        if (chartPopup.Visibility != Visibility.Visible)
             return;
 
-        var popupRoot = chartPopup.Child as DependencyObject;
-        if (popupRoot is not null && IsDescendantOf(e.OriginalSource as DependencyObject, popupRoot))
+        if (IsDescendantOf(e.OriginalSource as DependencyObject, chartPopup))
             return;
 
-        // Keep the popup open when clicking the same heatmap again.
-        var heatmap = FindHeatmapAncestor(e.OriginalSource as DependencyObject);
-        if (heatmap is not null && heatmap == chartPopup.PlacementTarget)
+        // Keep the popup open when clicking the same chart again.
+        var target = FindChartAncestor(e.OriginalSource as DependencyObject);
+        if (target is not null && ReferenceEquals(target, _popupTarget))
             return;
 
         // Close first; a heatmap click reopens the popup in its own handler.
-        chartPopup.IsOpen = false;
-        chartPopup.PlacementTarget = null;
+        CloseChartPopup();
     }
 
     private static bool IsDescendantOf(DependencyObject? node, DependencyObject? ancestor)
@@ -241,12 +375,12 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private static ProbeHeatmapControl? FindHeatmapAncestor(DependencyObject? node)
+    private static FrameworkElement? FindChartAncestor(DependencyObject? node)
     {
         while (node is not null)
         {
-            if (node is ProbeHeatmapControl heatmap)
-                return heatmap;
+            if (node is ProbeHeatmapControl or LatencyLineChartControl or LatencyBarChartControl)
+                return (FrameworkElement)node;
             node = VisualTreeHelper.GetParent(node);
         }
         return null;
@@ -393,6 +527,24 @@ public class MsToSecondsConverter : System.Windows.Data.IValueConverter
             return $"{ms / 1000}s";
         return value;
     }
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
+}
+
+public class BoolToFontWeightConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => value is true ? FontWeights.Bold : FontWeights.Normal;
+
+    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => throw new System.NotSupportedException();
+}
+
+public class BoolToFlowDirectionConverter : System.Windows.Data.IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        => value is true ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
     public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         => throw new System.NotSupportedException();

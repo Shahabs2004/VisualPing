@@ -166,6 +166,8 @@ public sealed partial class ProbeChart : ObservableObject, IDisposable
     partial void OnJitterHostChanged(string value) => RefreshTarget();
     partial void OnJitterPortChanged(int value) => RefreshTarget();
 
+    public bool IsDisposed => _disposed;
+
     public bool IsPingProbe => SelectedProbe == ProbeKind.Ping;
     public bool IsTcpProbe => SelectedProbe == ProbeKind.Tcp;
     public bool IsHttpsProbe => SelectedProbe == ProbeKind.Https;

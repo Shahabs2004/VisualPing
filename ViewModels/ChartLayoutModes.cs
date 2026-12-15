@@ -15,3 +15,11 @@ public enum ChartSortMode
     IpAddress,
     ProbeType
 }
+
+/// <summary>Where the tab bar sits: above the charts, or in a side panel.</summary>
+public enum TabPlacement
+{
+    Top,
+    Left,
+    Right
+}
